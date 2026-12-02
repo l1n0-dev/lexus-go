@@ -1,4 +1,4 @@
-# NEXUS GO — Web Build 1.1.0
+# LEXUS — Web Build 1.3.0
 
 FPS futurista de navegador, feito com HTML, CSS, JavaScript e Three.js via CDN.
 
@@ -63,3 +63,11 @@ Build de navegador single-player. Não há multiplayer online, matchmaking, serv
 - Ajustes (AJUSTES): exposição, qualidade, sensibilidade.
 
 Observação: o modo online (P2P) ainda não está nesta versão.
+
+
+## 1.3.0
+- Jogo renomeado para **LEXUS**, com tema roxo. Moeda agora é LC (Lexus Credits). O progresso salvo é mantido.
+- Minimapa corrigido (tamanho e posição).
+- Cada casa tem a própria lâmpada: atirar numa luz apaga só aquela área.
+- Ajustes (menu e pausa): sensibilidade, assistência de mira (desligada/leve/forte/aimbot), volume, FOV, brilho e qualidade.
+- Gráficos: céu com lua e brilho, noite mais legível, vinheta, cenário de guerra (sacos de areia, barris com fogo, barreiras, carcaças, entulho).

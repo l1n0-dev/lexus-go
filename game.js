@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /* ============================================================
-   NEXUS GO — Web Build 1.2.0
+   LEXUS — Web Build 1.3.0
    ============================================================ */
 
 /* ---------------- Constantes de jogo ---------------- */
@@ -115,7 +115,7 @@ const profile = {
   equipped: asArray(store.get('nexusEquipped', DEFAULT_CARDS)),
   loadout: asArray(store.get('nexusLoadout', DEFAULT_LOADOUT)),
   stats: Object.assign({ kills: 0, deaths: 0, headshots: 0, matches: 0, wins: 0 }, store.get('nexusStats', {})),
-  settings: Object.assign({ exposure: 1.1, quality: 'alta', sensitivity: 1 }, store.get('nexusSettings', {}))
+  settings: Object.assign({ exposure: 1.1, quality: 'alta', sensitivity: 1, aim: 0, volume: 0.7, fov: 75 }, store.get('nexusSettings', {}))
 };
 function asArray(v) { return Array.isArray(v) ? v : []; }
 function sanitizeProfile() {
@@ -167,6 +167,41 @@ function itemCard({ tag, title, lines, button, onClick, highlight }) {
   return card;
 }
 
+// Linhas de ajustes, usadas no painel AJUSTES e no menu de pausa (compact = sem qualidade gráfica).
+function buildSettings(compact) {
+  const st = profile.settings;
+  const wrap = el('div', 'item settings');
+  const row = (label, input, note) => {
+    const r = el('label', 'setrow');
+    r.append(el('span', null, label), input);
+    if (note) r.append(el('small', null, note));
+    wrap.append(r);
+  };
+  const range = (min, max, step, key, fn) => {
+    const i = Object.assign(el('input'), { type: 'range', min, max, step, value: st[key] });
+    i.oninput = () => { st[key] = Number(i.value); fn?.(); saveProfile(); };
+    return i;
+  };
+  row('SENSIBILIDADE DO MOUSE', range(0.3, 3, 0.05, 'sensitivity'));
+  const aim = el('select');
+  for (const [v, t] of [[0, 'DESLIGADA'], [1, 'LEVE — puxa a mira de leve'], [2, 'FORTE — gruda no alvo ao mirar'], [3, 'AIMBOT — trava na cabeça do inimigo']]) {
+    const o = el('option', null, t); o.value = v; o.selected = Number(st.aim) === v; aim.append(o);
+  }
+  aim.onchange = () => { st.aim = Number(aim.value); saveProfile(); };
+  row('ASSISTÊNCIA DE MIRA', aim, 'Vale contra os bots (modo solo). Em partidas online futuras será desligada.');
+  row('VOLUME', range(0, 1, 0.05, 'volume', () => { if (audio.master) audio.master.gain.value = st.volume; }));
+  row('CAMPO DE VISÃO (FOV)', range(60, 110, 1, 'fov'));
+  row('BRILHO', range(0.5, 2.5, 0.05, 'exposure', () => { if (renderer) renderer.toneMappingExposure = st.exposure; }), compact ? '' : 'O mapa é noturno de propósito. Aumente se estiver escuro demais no seu monitor.');
+  if (!compact) {
+    const q = el('select');
+    for (const [v, t] of [['alta', 'ALTA — sombras de todas as lâmpadas + brilho (bloom)'], ['baixa', 'BAIXA — só sombra da lua, sem bloom (PCs fracos)']]) {
+      const o = el('option', null, t); o.value = v; o.selected = st.quality === v; q.append(o);
+    }
+    q.onchange = () => { st.quality = q.value; saveProfile(); if (renderer) toast('RECARREGUE A PÁGINA PARA APLICAR'); };
+    row('QUALIDADE GRÁFICA', q, renderer ? 'Mudanças de qualidade valem depois de recarregar a página.' : '');
+  }
+  return wrap;
+}
 function showPanel(name) {
   $('#menu').classList.add('hidden');
   $('#panel').classList.remove('hidden');
@@ -188,7 +223,7 @@ function showPanel(name) {
         title: w.name,
         lines: stats,
         highlight: equipped,
-        button: owned ? (equipped ? 'EQUIPADA' : 'EQUIPAR') : `DESBLOQUEAR · ${w.price.toLocaleString('pt-BR')} NC`,
+        button: owned ? (equipped ? 'EQUIPADA' : 'EQUIPAR') : `DESBLOQUEAR · ${w.price.toLocaleString('pt-BR')} LC`,
         onClick: () => {
           if (owned) {
             profile.loadout[w.slot] = w.id;
@@ -215,7 +250,7 @@ function showPanel(name) {
         title: c.name,
         lines: [c.desc],
         highlight: slot >= 0,
-        button: owned ? (slot >= 0 ? `REMOVER (TECLA ${slot + 1})` : 'EQUIPAR') : `DESBLOQUEAR · ${c.price.toLocaleString('pt-BR')} NC`,
+        button: owned ? (slot >= 0 ? `REMOVER (TECLA ${slot + 1})` : 'EQUIPAR') : `DESBLOQUEAR · ${c.price.toLocaleString('pt-BR')} LC`,
         onClick: () => {
           if (!owned) {
             if (profile.credits < c.price) return toast('CRÉDITOS INSUFICIENTES');
@@ -237,34 +272,14 @@ function showPanel(name) {
     }
     root.append(grid);
   } else if (name === 'settings') {
-    const st = profile.settings;
-    const wrap = el('div', 'item settings');
-    const row = (label, input, note) => {
-      const r = el('label', 'setrow');
-      r.append(el('span', null, label), input);
-      if (note) r.append(el('small', null, note));
-      wrap.append(r);
-    };
-    const bright = Object.assign(el('input'), { type: 'range', min: 0.5, max: 2.5, step: 0.05, value: st.exposure });
-    bright.oninput = () => { st.exposure = Number(bright.value); if (renderer) renderer.toneMappingExposure = st.exposure; saveProfile(); };
-    row('BRILHO', bright, 'O mapa é noturno de propósito. Aumente se estiver escuro demais no seu monitor.');
-    const sens = Object.assign(el('input'), { type: 'range', min: 0.3, max: 3, step: 0.05, value: st.sensitivity });
-    sens.oninput = () => { st.sensitivity = Number(sens.value); saveProfile(); };
-    row('SENSIBILIDADE DO MOUSE', sens);
-    const q = el('select');
-    for (const [v, t] of [['alta', 'ALTA — sombras de todas as lâmpadas + brilho (bloom)'], ['baixa', 'BAIXA — só sombra da lua, sem bloom (PCs fracos)']]) {
-      const o = el('option', null, t); o.value = v; o.selected = st.quality === v; q.append(o);
-    }
-    q.onchange = () => { st.quality = q.value; saveProfile(); if (renderer) toast('RECARREGUE A PÁGINA PARA APLICAR'); };
-    row('QUALIDADE GRÁFICA', q, renderer ? 'Mudanças de qualidade valem depois de recarregar a página.' : '');
-    root.append(wrap);
+    root.append(buildSettings(false));
   } else {
     const s = profile.stats;
     const kd = s.deaths ? (s.kills / s.deaths).toFixed(2) : s.kills.toFixed(2);
     const card = el('div', 'item profilecard');
     card.append(
       el('h3', null, profile.nick),
-      el('p', null, `Nexus Credits: ${profile.credits.toLocaleString('pt-BR')}`),
+      el('p', null, `Lexus Credits: ${profile.credits.toLocaleString('pt-BR')}`),
       el('p', null, `Partidas: ${s.matches} · Vitórias: ${s.wins}`),
       el('p', null, `Eliminações: ${s.kills} · Mortes: ${s.deaths} · K/D: ${kd}`),
       el('p', null, `Headshots: ${s.headshots}`),
@@ -297,7 +312,7 @@ const keys = {};
 let M = null; // estado da partida atual
 
 const TEAM_COLOR = { blue: 0x3d8bff, red: 0xd34b5a };
-const VISOR_COLOR = { blue: 0x40e0df, red: 0xff9a3c };
+const VISOR_COLOR = { blue: 0xa855f7, red: 0xff9a3c };
 const TRACER_COLOR = { blue: 0x7fe9ff, red: 0xff7a6a, player: 0xffffff };
 const sharedGeo = {
   spark: new THREE.SphereGeometry(0.05, 6, 4),
@@ -308,7 +323,7 @@ const sharedMat = {
   gunDark: new THREE.MeshStandardMaterial({ color: 0x131c27, metalness: 0.5, roughness: 0.55 }),
   gunBarrel: new THREE.MeshStandardMaterial({ color: 0x91b9c6, metalness: 0.9, roughness: 0.25 }),
   blade: new THREE.MeshStandardMaterial({ color: 0xcfe6f0, metalness: 0.95, roughness: 0.18 }),
-  accent: new THREE.MeshStandardMaterial({ color: 0x40e0df, emissive: 0x40e0df, emissiveIntensity: 1.3 }),
+  accent: new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0xa855f7, emissiveIntensity: 1.3 }),
   botGun: new THREE.MeshStandardMaterial({ color: 0x1b2633, metalness: 0.6, roughness: 0.4 }),
   flash: new THREE.MeshBasicMaterial({ color: 0xbffcff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
 };
@@ -391,7 +406,7 @@ const audio = {
     if (!AC) return;
     try {
       const c = this.ctx = new AC();
-      this.master = c.createGain(); this.master.gain.value = 0.7; this.master.connect(c.destination);
+      this.master = c.createGain(); this.master.gain.value = profile.settings.volume; this.master.connect(c.destination);
       const n = Math.floor(c.sampleRate * 1.8), ir = c.createBuffer(2, n, c.sampleRate);
       for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.8); }
       this.verb = c.createConvolver(); this.verb.buffer = ir; this.verb.connect(this.master);
@@ -582,8 +597,8 @@ let flashlight = null;
 
 function initWorld() {
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x03060c);
-  scene.fog = new THREE.FogExp2(0x05080f, 0.018);
+  scene.background = new THREE.Color(0x05030c);
+  scene.fog = new THREE.FogExp2(0x0b0818, 0.014);
 
   camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 250);
   player = new THREE.Group();
@@ -607,8 +622,8 @@ function initWorld() {
 
   // Noite: luz ambiente mínima. Ambientes fechados ficam escuros de verdade;
   // o que ilumina são a lua (com sombra) e as lâmpadas.
-  scene.add(new THREE.HemisphereLight(0x2a3d5c, 0x07090d, 0.35));
-  const moon = new THREE.DirectionalLight(0x9db6ff, 0.55);
+  scene.add(new THREE.HemisphereLight(0x3a3f6e, 0x0a0710, 0.6));
+  const moon = new THREE.DirectionalLight(0xb9b4ff, 0.85);
   moon.position.set(-18, 30, 12);
   moon.castShadow = true;
   Object.assign(moon.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 90 });
@@ -617,6 +632,7 @@ function initWorld() {
   moon.shadow.normalBias = 0.03;
   scene.add(moon);
   addStars();
+  addSky();
 
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshStandardMaterial({ map: TEX.floor, roughness: 0.92, metalness: 0.05 }));
   floor.rotation.x = -Math.PI / 2;
@@ -649,6 +665,28 @@ function initWorld() {
   bindGameInput();
   if (high) setupBloom();
   animate();
+}
+
+// Céu em degradê com lua e brilho, acompanhando a direção da luz da lua.
+function addSky() {
+  const W = 1024, H = 512, cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#03030a'); g.addColorStop(0.42, '#0d0a26'); g.addColorStop(0.5, '#33205c'); g.addColorStop(0.56, '#150e2c'); g.addColorStop(1, '#0a0716');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const d = new THREE.Vector3(-18, 30, 12).normalize();
+  let phi = Math.atan2(d.z, -d.x); if (phi < 0) phi += Math.PI * 2;
+  const mx = (phi / (Math.PI * 2)) * W, my = (Math.acos(d.y) / Math.PI) * H;
+  const glow = ctx.createRadialGradient(mx, my, 2, mx, my, 70);
+  glow.addColorStop(0, 'rgba(220,210,255,0.9)'); glow.addColorStop(0.2, 'rgba(160,140,255,0.35)'); glow.addColorStop(1, 'rgba(120,90,255,0)');
+  ctx.fillStyle = glow; ctx.fillRect(mx - 80, my - 80, 160, 160);
+  ctx.fillStyle = '#f6f2ff'; ctx.beginPath(); ctx.arc(mx, my, 12, 0, Math.PI * 2); ctx.fill();
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(200, 32, 16), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false }));
+  sky.renderOrder = -1;
+  scene.add(sky);
 }
 
 function addStars() {
@@ -743,7 +781,7 @@ function lampPost(x, z, dirX, dirZ) {
   arm.position.set(x + dirX * 0.6, 5.15, z + dirZ * 0.6);
   scene.add(arm);
   const lx = x + dirX * 1.15, lz = z + dirZ * 1.15;
-  addLamp({ x: lx, y: 5.05, z: lz, type: 'spot', color: 0xfff0d6, intensity: 120, distance: 26, angle: 0.95, shadow: true, size: [0.5, 0.08, 0.5], target: [lx + dirX * 2, 0, lz + dirZ * 2] });
+  addLamp({ x: lx, y: 5.05, z: lz, type: 'spot', color: 0xfff0d6, intensity: 85, distance: 26, angle: 0.95, shadow: true, size: [0.5, 0.08, 0.5], target: [lx + dirX * 2, 0, lz + dirZ * 2] });
 }
 
 function buildArena() {
@@ -774,6 +812,7 @@ function buildArena() {
   lampPost(-12, -25.5, 0, 1);
   lampPost(12, -25.5, 0, 1);
   buildVillage();
+  buildProps();
 }
 
 /* ---------------- Vila de guerra: casas grandes, médias e pequenas (interior vazio) ---------------- */
@@ -854,7 +893,7 @@ function house(cx, cz, w, d, H, { door, windows = {}, lamp = false }) {
   floor.position.set(cx, 0.012, cz);
   floor.receiveShadow = true;
   scene.add(floor);
-  if (lamp) addLamp({ x: cx, y: H - 0.2, z: cz, type: 'point', color: 0xffd9a8, intensity: 9, distance: 7.5, size: [0.7, 0.05, 0.7], offset: [0, -0.2, 0] });
+  addLamp({ x: cx, y: H - 0.2, z: cz, type: 'point', color: 0xffd9a8, intensity: w * d > 70 ? 16 : 11, distance: 5 + Math.max(w, d) * 0.7, size: [0.7, 0.05, 0.7], offset: [0, -0.2, 0] });
 }
 // Layout com simetria pontual (x, z) → (−x, −z): bases nas pontas, casas no campo do meio.
 function buildVillage() {
@@ -868,6 +907,65 @@ function buildVillage() {
   house(-0.5, 15, 6, 5, 3, { door: '-z', windows: { '+x': 1, '-x': 1 } });
   house(-20, -12, 6, 5, 3, { door: '+x', windows: { '-x': 1, '-z': 1 } });
   house(20, 12, 6, 5, 3, { door: '-x', windows: { '+x': 1, '+z': 1 } });
+}
+
+/* ---------------- Cenário de guerra: sacos de areia, barris, barreiras, carcaças, entulho ---------------- */
+const fires = [];
+function propCollider(m) {
+  scene.add(m);
+  m.updateMatrixWorld(true);
+  colliderMeshes.push(m);
+  colliderBoxes.push(new THREE.Box3().setFromObject(m));
+}
+function buildProps() {
+  const mat = (color, rough = 0.9, metal = 0) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+  const sand = mat(0x8a7a55, 1), sandDark = mat(0x76683f, 1), rust = mat(0x7a3f22, 0.7, 0.5), olive = mat(0x3f4d3b, 0.55, 0.6),
+    concrete = mat(0x8d9096, 0.95), rubble = mat(0x6b6560, 1), tire = mat(0x111111, 0.9), car = mat(0x4a5640, 0.5, 0.55);
+  const bag = new THREE.BoxGeometry(0.52, 0.28, 0.72), barrelGeo = new THREE.CylinderGeometry(0.34, 0.34, 1, 14), wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 14);
+  const flameGeo = new THREE.CylinderGeometry(0.02, 0.24, 0.6, 8), flameMat = new THREE.MeshBasicMaterial({ color: 0xff9a2e, transparent: true, opacity: 0.85 });
+  const decor = (geo, m, x, y, z, ry = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = true; o.receiveShadow = true; scene.add(o); return o; };
+
+  const sandbags = (x, z, axis, len) => {
+    solid(x, 0.45, z, axis === 'x' ? len : 0.7, 0.9, axis === 'x' ? 0.7 : len, sand, true);
+    for (let i = 0; i < Math.floor(len / 0.55); i++) {
+      const o = -len / 2 + 0.3 + i * 0.55;
+      decor(bag, i % 2 ? sandDark : sand, axis === 'x' ? x + o : x, 1.04, axis === 'x' ? z : z + o, axis === 'x' ? 0 : Math.PI / 2);
+    }
+  };
+  const barrel = (x, z, fire) => {
+    const m = new THREE.Mesh(barrelGeo, fire || Math.random() < 0.5 ? rust : olive);
+    m.position.set(x, 0.5, z); m.castShadow = true; m.receiveShadow = true;
+    propCollider(m);
+    if (fire) {
+      const flame = decor(flameGeo, flameMat, x, 1.3, z);
+      const light = new THREE.PointLight(0xff8a2a, 14, 11, 2);
+      light.position.set(x, 1.5, z);
+      scene.add(light);
+      fires.push({ light, flame, base: 14 });
+    }
+  };
+  const barrier = (x, z, axis) => solid(x, 0.45, z, axis === 'x' ? 3 : 0.55, 0.9, axis === 'x' ? 0.55 : 3, concrete, true);
+  const wreck = (x, z) => {
+    solid(x, 0.7, z, 4.2, 0.9, 1.9, car, true);
+    solid(x - 0.2, 1.45, z, 2.2, 0.65, 1.7, car, true);
+    for (const wx of [-1.3, 1.3]) for (const wz of [-0.95, 0.95]) {
+      const w = decor(wheelGeo, tire, x + wx, 0.38, z + wz); w.rotation.z = Math.PI / 2;
+    }
+  };
+  const debris = (x, z, n) => {
+    for (let i = 0; i < n; i++) {
+      const sz = 0.2 + Math.random() * 0.45;
+      const o = decor(new THREE.BoxGeometry(sz * (1 + Math.random()), sz, sz * (1 + Math.random())), rubble, x + (Math.random() - 0.5) * 2.4, sz / 2, z + (Math.random() - 0.5) * 2.4, Math.random() * 3);
+      o.castShadow = false;
+    }
+  };
+
+  for (const [x, z, a, l] of [[-6, -3, 'x', 5], [6, 3, 'x', 5], [0, -19, 'x', 4], [0, 19, 'x', 4], [-19, -20, 'x', 4], [19, 20, 'x', 4]]) sandbags(x, z, a, l);
+  for (const [x, z] of [[-3, 3], [-3.8, 3.5], [3, -4]]) barrel(x, z, false);
+  barrel(-16, 19.5, true); barrel(16, -19.5, true);
+  for (const [x, z, a] of [[-12, 22, 'x'], [12, -22, 'x'], [11, 2, 'z'], [-11, -2, 'z']]) barrier(x, z, a);
+  wreck(12, -20); wreck(-12, 20);
+  for (const [x, z, n] of [[-16, -9, 6], [16, 9, 6], [4, -17, 5], [-4, 17, 5], [24, -12, 5], [-24, 12, 5]]) debris(x, z, n);
 }
 
 /* ---------------- Lâmpadas (quebráveis) ---------------- */
@@ -920,6 +1018,7 @@ function breakLamp(lamp, point) {
   return true;
 }
 function updateLamps() {
+  for (const f of fires) { const k = 0.8 + Math.random() * 0.4; f.light.intensity = f.base * k; f.flame.scale.y = k; }
   for (const lamp of lamps) {
     if (!lamp.alive) {
       if (M.t < lamp.dieAt) setLampLevel(lamp, Math.random() < 0.5 ? 0.7 : 0);
@@ -1409,7 +1508,7 @@ function killBot(bot, attacker, head) {
     M.earned += reward;
     profile.credits += reward;
     saveProfile();
-    toast(`+${reward} NC${head ? ' · HEADSHOT' : ''}`);
+    toast(`+${reward} LC${head ? ' · HEADSHOT' : ''}`);
   }
   rosterAdd(attacker.name, 'k'); rosterAdd(u.name, 'd');
   killFeed(attacker.name, u.name, head, attacker.team, attacker.weapon);
@@ -1535,6 +1634,34 @@ function updatePlayer(dt) {
     M.stepAcc = (M.stepAcc || 0) + horizontal * dt;
     if (M.stepAcc > 2.3) { M.stepAcc = 0; audio.step(null, sprinting ? 0.9 : 0.55); }
   }
+}
+
+// Assistência de mira (opcional): 1 leve, 2 forte, 3 aimbot (trava na cabeça). Só contra bots.
+function applyAimAssist(dt) {
+  const lvl = Number(profile.settings.aim) || 0;
+  if (!lvl || !M.alive) return;
+  if (lvl < 3 && !(M.mouseDown || M.ads)) return;
+  const cone = [0, 0.12, 0.25, 0.6][lvl], pull = [0, 3, 9, 40][lvl];
+  const eye = player.position.clone().add(new THREE.Vector3(0, EYE_HEIGHT, 0));
+  const py = player.rotation.y, pp = M.pitch;
+  const fwd = new THREE.Vector3(-Math.sin(py) * Math.cos(pp), Math.sin(pp), -Math.cos(py) * Math.cos(pp));
+  let best = null, bestA = cone;
+  for (const b of bots) {
+    if (b.userData.team === 'blue' || b.userData.hp <= 0) continue;
+    const pt = b.position.clone().add(new THREE.Vector3(0, lvl === 3 ? 1.86 : 1.45, 0));
+    const to = pt.clone().sub(eye), len = to.length();
+    if (len > 90) continue;
+    const a = Math.acos(THREE.MathUtils.clamp(fwd.dot(to) / len, -1, 1));
+    if (a < bestA && hasLOS(eye, pt)) { bestA = a; best = pt; }
+  }
+  if (!best) return;
+  const to = best.clone().sub(eye);
+  const ty = Math.atan2(-to.x, -to.z), tp = Math.atan2(to.y, Math.hypot(to.x, to.z));
+  let dy = ty - py;
+  dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  const k = Math.min(1, pull * dt);
+  player.rotation.y += dy * k;
+  M.pitch = THREE.MathUtils.clamp(M.pitch + (tp - M.pitch) * k, -1.45, 1.45);
 }
 
 function trySlide() {
@@ -1814,7 +1941,7 @@ function clearFx() {
 function updateViewModel(dt) {
   const w = curWeapon();
   const scoped = w.scope && M.ads && camera.fov < 30;
-  const targetFov = M.ads ? (w.scope ? 22 : 55) : 75;
+  const targetFov = M.ads ? (w.scope ? 22 : 55) : profile.settings.fov;
   if (Math.abs(camera.fov - targetFov) > 0.05) {
     camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 14));
     camera.updateProjectionMatrix();
@@ -1861,7 +1988,7 @@ function updateAmmoHud() {
 function updateScoreHud() {
   if (M.mode === 'tdm') $('#score').textContent = `${M.blue} — ${M.red}`;
   else $('#score').textContent = `${M.kills} ALVOS`;
-  $('#money').textContent = `+${M.earned.toLocaleString('pt-BR')} NC`;
+  $('#money').textContent = `+${M.earned.toLocaleString('pt-BR')} LC`;
 }
 function buildCardsHud() {
   const root = $('#cardsHud');
@@ -2056,7 +2183,7 @@ function start() {
   player.rotation.set(0, 0, 0);
   camera.rotation.set(0, 0, 0);
   camera.position.set(0, EYE_HEIGHT, 0);
-  camera.fov = 75; camera.updateProjectionMatrix();
+  camera.fov = profile.settings.fov; camera.updateProjectionMatrix();
   gunHolder.visible = true;
 
   if (mode === 'tdm') {
@@ -2106,7 +2233,7 @@ function finish() {
   $('#endTitle').textContent = won ? 'VITÓRIA' : draw ? 'EMPATE' : 'DERROTA';
   $('#endStats').textContent =
     `Placar ${M.blue} — ${M.red} · Eliminações ${M.kills} · Mortes ${M.deaths} · Headshots ${M.headshots}` +
-    ` · Créditos ganhos ${M.earned.toLocaleString('pt-BR')} NC${won ? ` (inclui bônus de vitória ${WIN_BONUS})` : ''}`;
+    ` · Créditos ganhos ${M.earned.toLocaleString('pt-BR')} LC${won ? ` (inclui bônus de vitória ${WIN_BONUS})` : ''}`;
   $('#pause').classList.add('hidden');
   $('#death').classList.add('hidden');
   $('#scope').classList.add('hidden');
@@ -2117,6 +2244,7 @@ function showPause(title, button, msg = '') {
   $('#pauseTitle').textContent = title;
   $('#resume').textContent = button;
   $('#pauseMsg').textContent = msg;
+  $('#pauseSettings').replaceChildren(buildSettings(true));
   $('#pause').classList.remove('hidden');
 }
 function pauseGame() {
@@ -2140,6 +2268,7 @@ function pointerLockFailed() {
 function update(dt) {
   M.t += dt;
   updatePlayer(dt);
+  applyAimAssist(dt);
   if (M.mouseDown && curWeapon().auto) tryShoot();
   if (M.reloadingWeapon != null && M.t >= M.reloadUntil) finishReload();
 
@@ -2223,7 +2352,7 @@ function bindGameInput() {
   });
   document.addEventListener('mousemove', e => {
     if (!M || M.state !== 'playing' || document.pointerLockElement !== canvas) return;
-    const sens = 0.0022 * profile.settings.sensitivity * (camera.fov / 75);
+    const sens = 0.0022 * profile.settings.sensitivity * (camera.fov / profile.settings.fov);
     player.rotation.y -= e.movementX * sens;
     M.pitch = THREE.MathUtils.clamp(M.pitch - e.movementY * sens, -1.45, 1.45);
   });

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#080d17">
+  <link rel="icon" href="data:,">
+  <title>NEXUS GO | 1.2.0</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="app">
+  <section id="menu" class="screen">
+    <div class="brand">
+      <div class="brandmark">N<span>X</span></div>
+      <div><small>PROJECT NEXUS</small><h1>NEXUS <b>GO</b></h1><p>COMBAT SIMULATION // BUILD 1.2.0</p></div>
+    </div>
+    <div class="menu-panel">
+      <div class="eyebrow">OPERADOR IDENTIFICADO</div>
+      <input id="nickname" maxlength="16" value="Rookie" aria-label="Nickname">
+      <label for="mode">MODO DE JOGO</label>
+      <select id="mode">
+        <option value="tdm">TEAM DEATHMATCH — 5 VS 5 COM BOTS</option>
+        <option value="solo">TREINAMENTO — ALVOS</option>
+      </select>
+      <label for="difficulty">DIFICULDADE DOS BOTS</label>
+      <select id="difficulty">
+        <option value="iniciante">INICIANTE — nem sabe correr</option>
+        <option value="facil">FÁCIL — já corre</option>
+        <option value="intermediario" selected>INTERMEDIÁRIO — tiro fatal</option>
+        <option value="dificil">DIFÍCIL — usa as cartas</option>
+        <option value="intenso">INTENSO — joga igual o FalleN</option>
+      </select>
+      <button id="play" class="primary">INICIAR OPERAÇÃO <span>↗</span></button>
+      <div class="menu-links">
+        <button data-panel="arsenal">ARSENAL</button>
+        <button data-panel="cards">CARTAS</button>
+        <button data-panel="profile">PERFIL</button>
+        <button data-panel="settings">AJUSTES</button>
+      </div>
+      <div class="creditsline">NEXUS CREDITS <b id="credits">0</b></div>
+    </div>
+    <div class="version">NEXUS GO / 1.2.0 / WEB BUILD · REQUER MOUSE E TECLADO</div>
+  </section>
+
+  <section id="panel" class="screen hidden">
+    <button id="back" class="back">← VOLTAR</button>
+    <div class="panelbox"><h2 id="panelTitle">ARSENAL</h2><div id="panelContent"></div></div>
+  </section>
+
+  <div id="game" class="hidden">
+    <div id="hud">
+      <div class="hudcenter">
+        <div id="matchlabel">TEAM DEATHMATCH</div>
+        <strong id="score">0 — 0</strong>
+        <small id="timer">05:00</small>
+      </div>
+    </div>
+    <canvas id="radar" width="340" height="340" aria-label="Radar"></canvas>
+    <div id="killfeed"></div>
+    <div id="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
+    <div id="hitmarker">×</div>
+    <div id="scope" class="hidden"></div>
+    <div id="dmgVignette"></div>
+    <div id="dmgArrow"><i></i></div>
+    <div id="vitals">
+      <div class="health"><span>HP</span><div class="bar"><i id="hpbar"></i></div><b id="hptext">100</b></div>
+      <div class="health shield"><span>SH</span><div class="bar"><i id="shbar"></i></div><b id="shtext">50</b></div>
+      <div class="row2"><span id="money">+0 NC</span><span id="flashHud">LANTERNA [F]</span></div>
+    </div>
+    <div id="ammobox">
+      <div id="weaponname">VOLT-9</div>
+      <strong id="ammo">30 / 120</strong>
+      <small id="reload"></small>
+    </div>
+    <div id="cardsHud"></div>
+    <div id="scoreboard" class="hidden">
+      <div class="sbteam blue"><h3>ALIADOS</h3><table id="sbBlue"></table></div>
+      <div class="sbteam red"><h3>HOSTIS</h3><table id="sbRed"></table></div>
+    </div>
+    <div id="death" class="hidden"><h2>ELIMINADO</h2><p id="deathBy"></p><strong id="deathTimer"></strong></div>
+    <div id="pause" class="overlay hidden">
+      <div class="pausebox">
+        <h2 id="pauseTitle">OPERAÇÃO PAUSADA</h2>
+        <p id="pauseMsg"></p>
+        <button id="resume" class="primary">CONTINUAR</button>
+        <button id="exit">SAIR DA PARTIDA</button>
+      </div>
+    </div>
+    <div id="end" class="overlay hidden">
+      <div class="pausebox">
+        <h2 id="endTitle">OPERAÇÃO CONCLUÍDA</h2>
+        <p id="endStats"></p>
+        <button id="again" class="primary">JOGAR NOVAMENTE</button>
+        <button id="endMenu">MENU PRINCIPAL</button>
+      </div>
+    </div>
+    <div id="help">WASD mover · SHIFT correr · ESPAÇO pular · C deslizar · Clique atirar · Botão direito mirar · R recarregar · Q/roda trocar arma · 1/2/3 cartas · F lanterna · TAB placar · ESC pausar</div>
+  </div>
+
+  <div id="toast"></div>
+</div>
+<script type="module" src="game.js"></script>
+</body>
+</html>

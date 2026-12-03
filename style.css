@@ -86,3 +86,54 @@
 #game::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(8,3,18,.6) 100%)}
 .pausebox .settings{text-align:left;margin:14px 0;padding:12px;max-height:46vh;overflow:auto}
 .pausebox .settings .setrow{margin-bottom:12px}
+
+/* ---- 1.4.0 · correção de cor (só em qualidade alta) ---- */
+#game.grade>canvas:first-child{filter:contrast(1.06) saturate(1.1)}
+
+/* ---- 1.5.0 · ilustrações das armas ---- */
+.gunimg{display:block;width:100%;height:78px;object-fit:contain;background:radial-gradient(ellipse at center,#2c1d4a,#150d26);border:1px solid var(--line);margin-bottom:10px}
+#weaponimg{display:block;margin:0 0 4px auto;width:190px;height:auto;filter:drop-shadow(0 2px 6px #000)}
+@media(max-width:600px){#weaponimg{width:120px}}
+
+/* ---- 1.6.0 · controles de toque (celular/tablet) ---- */
+#pause,#end,#death{z-index:20}
+#touch,#rotateHint{display:none}
+body.touch{overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+body.touch #touch{display:block;position:absolute;inset:0;z-index:6;pointer-events:none}
+#touchMove,#touchLook{position:absolute;top:0;height:100%;pointer-events:auto;touch-action:none}
+#touchMove{left:0;width:42%}
+#touchLook{right:0;width:58%}
+#joyBase{position:absolute;display:none;width:112px;height:112px;border-radius:50%;border:2px solid #a855f788;background:#a855f722;transform:translate(-50%,-50%);pointer-events:none}
+#joyKnob{position:absolute;left:50%;top:50%;width:48px;height:48px;border-radius:50%;background:#a855f7aa;border:2px solid #d8b4fe;transform:translate(-50%,-50%)}
+.tbtn{position:absolute;border-radius:50%;padding:0;display:grid;place-items:center;pointer-events:auto;touch-action:none;background:#a855f733;border:2px solid #a855f7aa;color:#fff;font:800 11px/1 'Barlow Condensed',Arial,sans-serif;letter-spacing:.5px}
+.tbtn.on,.tbtn:active{background:#a855f7bb;color:#fff}
+#tFire{right:28px;bottom:58px;width:88px;height:88px;font-size:15px;background:#ff526844;border-color:#ff5268aa}
+#tJump{right:40px;bottom:162px;width:58px;height:58px}
+#tAim{right:130px;bottom:38px;width:60px;height:60px}
+#tReload{right:130px;bottom:110px;width:54px;height:54px}
+#tSlide{right:206px;bottom:38px;width:52px;height:52px}
+#tSwap{right:210px;bottom:104px;width:50px;height:50px}
+#tFlash{right:78px;top:10px;width:42px;height:42px}
+#tTab{right:128px;top:10px;width:46px;height:42px;border-radius:12px}
+#tPause{right:12px;top:10px;width:42px;height:42px;font-size:15px}
+body.touch #help{display:none}
+body.touch #game canvas#radar{width:104px!important;height:104px!important;max-width:104px!important;max-height:104px!important;left:10px!important;top:10px!important}
+body.touch #vitals{left:12px;bottom:auto;top:122px;width:150px}
+body.touch #ammobox{right:12px;bottom:auto;top:62px}
+body.touch #weaponimg{width:96px}
+body.touch #ammobox strong{font-size:28px}
+body.touch #killfeed{top:150px;right:12px;font-size:11px}
+body.touch #cardsHud{bottom:8px;z-index:7;pointer-events:auto}
+body.touch #cardsHud .cardslot{min-width:78px;padding:4px 8px}
+body.touch #money,body.touch #flashHud{display:none}
+#rotateHint{position:fixed;inset:0;z-index:60;background:#09050fee;color:#fff;text-align:center;font:800 28px/1.3 'Barlow Condensed',Arial,sans-serif;letter-spacing:3px;place-items:center}
+@media (orientation:portrait){body.touch.ingame #rotateHint{display:grid}}
+@media (max-height:560px){.screen{overflow:auto;padding:16px 5vw}.menu-panel{position:static;margin:14px 0 30px}.brandmark{font-size:36px}.brand h1{font-size:40px}.version{display:none}.panelbox{inset:64px 3vw 8px;padding:14px}.back{top:12px}}
+body.touch #hud{inset:6px 0 auto;transform:scale(.62);transform-origin:top center}
+body.touch .hudcenter small{display:none}
+body.touch #cardsHud{left:calc(50% - 70px);gap:5px}
+body.touch #cardsHud .cardslot{min-width:62px;padding:3px 6px}
+body.touch #cardsHud .cardname{font-size:10px;letter-spacing:0}
+body.touch .tbtn{font-size:9px;letter-spacing:0}
+body.touch #tFire{font-size:13px}
+body.touch #tPause{font-size:15px}

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /* ============================================================
-   LEXUS — Web Build 1.3.0
+   LEXUS — Web Build 1.6.0
    ============================================================ */
 
 /* ---------------- Constantes de jogo ---------------- */
@@ -157,8 +157,59 @@ saveProfile();
 /* ---------------- Menu e painéis ---------------- */
 function refreshCredits() { $('#credits').textContent = profile.credits.toLocaleString('pt-BR'); }
 
-function itemCard({ tag, title, lines, button, onClick, highlight }) {
+// Ilustração da arma desenhada pelo próprio jogo (vista lateral, sem arquivos de imagem).
+const iconCache = new Map();
+function weaponIcon(w) {
+  if (iconCache.has(w.id)) return iconCache.get(w.id);
+  const c = document.createElement('canvas');
+  c.width = 360; c.height = 130;
+  const x = c.getContext('2d');
+  const seed = w.id * 7 + w.name.length, accents = ['#a855f7', '#4da3ff', '#ff9a2e', '#4be0a0', '#ff5268'], accent = accents[seed % accents.length];
+  const metal = () => { const g = x.createLinearGradient(0, 30, 0, 100); g.addColorStop(0, '#5b5478'); g.addColorStop(0.5, '#2a2440'); g.addColorStop(1, '#15101f'); return g; };
+  const poly = (pts, fill) => {
+    x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath();
+    x.fillStyle = fill || metal(); x.fill(); x.lineWidth = 1.5; x.strokeStyle = 'rgba(200,170,255,.55)'; x.stroke();
+  };
+  const rect = (a, b, wd, h, fill) => poly([[a, b], [a + wd, b], [a + wd, b + h], [a, b + h]], fill);
+  const lens = (a, b, r) => { x.beginPath(); x.arc(a, b, r, 0, Math.PI * 2); x.fillStyle = accent; x.fill(); };
+  x.shadowColor = accent; x.shadowBlur = 10;
+  const t = w.type, n = w.name;
+  if (t === 'Rifle') {
+    rect(80, 52, 135, 20); rect(200, 56, 95, 7); rect(292, 53, 12, 13); rect(150, 48, 70, 28);
+    poly([[20, 50], [82, 52], [82, 74], [40, 92], [20, 86]]); poly([[112, 72], [132, 72], [124, 100], [104, 100]]); poly([[150, 76], [176, 76], [184, 112], [160, 112]]);
+    if (seed % 2) rect(112, 38, 52, 10); else rect(112, 44, 22, 6);
+  } else if (t === 'SMG') {
+    rect(90, 52, 100, 22); rect(188, 57, 52, 7); if (seed % 3 === 0) rect(236, 52, 56, 16);
+    poly([[40, 54], [92, 54], [92, 61], [44, 63]]); poly([[40, 54], [44, 88], [50, 88], [48, 60]]);
+    poly([[110, 74], [128, 74], [122, 102], [104, 102]]); poly([[148, 74], [166, 74], [166, 118], [150, 118]]); rect(110, 42, 50, 8);
+  } else if (t === 'Shotgun') {
+    rect(86, 52, 115, 20); rect(198, 54, 108, 8); rect(190, 66, 92, 8); rect(215, 60, 36, 16);
+    poly([[18, 54], [88, 52], [88, 76], [36, 96], [18, 90]]); poly([[112, 72], [130, 72], [124, 98], [106, 98]]);
+  } else if (t === 'Sniper') {
+    rect(90, 54, 120, 18); rect(205, 58, 100, 6); rect(300, 55, 10, 12); rect(108, 34, 110, 12); lens(108, 40, 9); lens(218, 40, 7);
+    rect(130, 46, 8, 8); rect(190, 46, 8, 8); poly([[14, 52], [92, 54], [92, 78], [50, 98], [14, 92]]); rect(140, 72, 18, 22);
+    x.strokeStyle = '#8f86b0'; x.lineWidth = 3; x.beginPath(); x.moveTo(250, 64); x.lineTo(238, 100); x.moveTo(262, 64); x.lineTo(278, 100); x.stroke();
+  } else if (t === 'Pistol') {
+    rect(110, 46, 125, 22); poly([[118, 68], [196, 68], [200, 76], [150, 80], [116, 76]]); poly([[118, 72], [150, 72], [140, 108], [108, 108]]); rect(225, 42, 8, 5);
+    x.beginPath(); x.arc(162, 82, 12, 0, Math.PI); x.lineWidth = 3; x.strokeStyle = '#8f86b0'; x.stroke();
+  } else if (n.startsWith('AXE')) {
+    rect(60, 60, 200, 8, '#6b4a2a'); poly([[210, 30], [270, 40], [270, 98], [210, 88], [225, 64]]);
+  } else if (n.startsWith('KATANA')) {
+    poly([[90, 58], [300, 48], [312, 54], [300, 60], [90, 64]]); rect(80, 50, 10, 22, accent); rect(30, 56, 52, 10, '#1b1428');
+  } else if (n.startsWith('DAGGER')) {
+    poly([[150, 52], [290, 62], [150, 76]]); rect(138, 46, 10, 36); rect(90, 56, 48, 16, '#1b1428');
+  } else if (n.startsWith('HAMMER')) {
+    rect(60, 60, 220, 9, '#6b4a2a'); rect(220, 34, 70, 58);
+  } else {
+    x.beginPath(); x.arc(200, 100, 80, Math.PI * 1.1, Math.PI * 1.75); x.lineWidth = 14; x.strokeStyle = '#6a6290'; x.stroke(); rect(70, 66, 70, 14, '#1b1428');
+  }
+  const url = c.toDataURL('image/png');
+  iconCache.set(w.id, url);
+  return url;
+}
+function itemCard({ tag, title, lines, button, onClick, highlight, img }) {
   const card = el('div', 'item' + (highlight ? ' highlight' : ''));
+  if (img) card.append(Object.assign(el('img', 'gunimg'), { src: img, alt: title }));
   card.append(el('small', null, tag), el('h3', null, title));
   for (const line of lines) card.append(el('p', null, line));
   const b = el('button', null, button);
@@ -221,6 +272,7 @@ function showPanel(name) {
       grid.append(itemCard({
         tag: `${w.type.toUpperCase()} · ${SLOT_NAMES[w.slot]}`,
         title: w.name,
+        img: weaponIcon(w),
         lines: stats,
         highlight: equipped,
         button: owned ? (equipped ? 'EQUIPADA' : 'EQUIPAR') : `DESBLOQUEAR · ${w.price.toLocaleString('pt-BR')} LC`,
@@ -393,7 +445,12 @@ const DIFFS = {
   dificil:       { label: 'DIFÍCIL',       speed: 3.9, acc: 0.75, accMax: 0.72, accDist: 0.01,  movePen: 0.1,  dmg: [17, 24], fire: [0.45, 0.8], react: 0.25, range: 44, head: 0.15, cards: true,  strafeT: [0.6, 1.4] },
   intenso:       { label: 'INTENSO',       speed: 4.5, acc: 0.95, accMax: 0.92, accDist: 0.005, movePen: 0.04, dmg: [20, 28], fire: [0.11, 0.28], react: 0.12, range: 55, head: 0.35, cards: true,  counter: true, strafeT: [0.3, 0.8] }
 };
+// Celular/tablet: controles de toque, e na primeira vez qualidade baixa + assistência de mira leve.
+const TOUCH = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window;
+document.body.classList.toggle('touch', TOUCH);
+if (TOUCH && !profile.settings.touchInit) { profile.settings.touchInit = true; profile.settings.quality = 'baixa'; profile.settings.aim = 1; saveProfile(); }
 if (DIFFS[profile.settings.difficulty]) $('#difficulty').value = profile.settings.difficulty;
+if (profile.settings.map === 'sorteio' || ['vila', 'industrial', 'ruinas'].includes(profile.settings.map)) $('#map').value = profile.settings.map;
 // Construções (retângulos x0,x1,z0,z1): usadas para saber se um som acontece em local fechado (eco).
 const BUILDINGS = [];
 function insideBuilding(x, z) { return BUILDINGS.some(b => x > b[0] && x < b[1] && z > b[2] && z < b[3]); }
@@ -595,6 +652,136 @@ let composer = null;
 const botFlashPool = [];
 let flashlight = null;
 
+/* ---------------- Mapas ---------------- */
+function buildBoundary() {
+  const outer = 0x8c98a4;
+  block(-29, 2, 0, 2, 4, 62, outer);
+  block(29, 2, 0, 2, 4, 62, outer);
+  block(0, 2, -30, 56, 4, 2, outer);
+  block(0, 2, 30, 56, 4, 2, outer);
+}
+function corrMat(color, w, h) {
+  const t = TEX.roof.clone();
+  t.repeat.set(Math.max(1, Math.round(w / 1.2)), Math.max(1, Math.round(h / 1.2)));
+  t.needsUpdate = true;
+  return new THREE.MeshStandardMaterial({ map: t, color, roughness: 0.55, metalness: 0.6 });
+}
+const CONTAINER_COLORS = [0xb5482f, 0x2f5f9a, 0x3f7a4a, 0xc9962c, 0x7b3a6e, 0x8a8f96];
+function container(x, z, axis, ci, layer = 0) {
+  const L = 6, W = 2.4, H = 2.6;
+  solid(x, H / 2 + layer * H, z, axis === 'x' ? L : W, H, axis === 'x' ? W : L, corrMat(CONTAINER_COLORS[ci % CONTAINER_COLORS.length], L, H), true);
+}
+function fuelTank(x, z) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 3.2, 20), corrMat(0x9aa0a6, 4, 3));
+  m.position.set(x, 1.6, z); m.castShadow = true; m.receiveShadow = true;
+  propCollider(m);
+}
+function mulberry(a) {
+  return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+// Ruína: quatro paredes de alturas diferentes, cada uma com um grande buraco, sem telhado.
+function ruin(cx, cz, w, d, H) {
+  const rnd = mulberry(Math.floor(cx * 31 + cz * 17 + 1000));
+  const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
+  const mat = brickMaterial(w + d, H);
+  const faces = [
+    { axis: 'x', fixed: z1 - WALL_T / 2, from: x0, to: x1 }, { axis: 'x', fixed: z0 + WALL_T / 2, from: x0, to: x1 },
+    { axis: 'z', fixed: x1 - WALL_T / 2, from: z0 + WALL_T, to: z1 - WALL_T }, { axis: 'z', fixed: x0 + WALL_T / 2, from: z0 + WALL_T, to: z1 - WALL_T }
+  ];
+  for (const f of faces) {
+    const L = f.to - f.from, h = H * (0.55 + rnd() * 0.45), gw = 3 + rnd() * 1.2, gc = f.from + L * (0.3 + rnd() * 0.4);
+    wallRun(f.axis, f.fixed, f.from, f.to, h, [{ a: gc - gw / 2, b: gc + gw / 2, y0: 0, y1: h }], mat);
+  }
+}
+function buildIndustrial() {
+  buildBoundary();
+  for (const [x, z, dz] of [[-12, 25.5, -1], [12, 25.5, -1], [-12, -25.5, 1], [12, -25.5, 1]]) lampPost(x, z, 0, dz);
+  lampPost(-26, 0, 1, 0); lampPost(26, 0, -1, 0);
+  // Galpão central com duas portas (atravessa de norte a sul).
+  house(0, 0, 18, 12, 5.5, { door: '+z', door2: '-z', windows: { '-x': 2, '+x': 2 } });
+  for (const x of [-4.5, 4.5]) addLamp({ x, y: 5.3, z: 0, type: 'point', color: 0xffd9a8, intensity: 12, distance: 10, size: [0.7, 0.05, 0.7], offset: [0, -0.2, 0] });
+  // Contêineres empilhados e soltos.
+  const cs = [[-18, -14, 'x', 0], [-18, -9.5, 'x', 1], [18, 14, 'x', 2], [18, 9.5, 'x', 3], [-7, -17, 'z', 4], [7, 17, 'z', 5], [22, -4, 'z', 1], [-22, 4, 'z', 0]];
+  for (const [x, z, a, ci] of cs) container(x, z, a, ci);
+  container(-18, -14, 'x', 3, 1); container(18, 14, 'x', 4, 1);
+  fuelTank(12, -6); fuelTank(-12, 6);
+  const K = propKit();
+  for (const [x, z, a, l] of [[-8, -9, 'x', 4], [8, 9, 'x', 4], [-4, 20, 'x', 4], [4, -20, 'x', 4]]) K.sandbags(x, z, a, l);
+  K.barrel(14, -23, true); K.barrel(-14, 23, true);
+  K.barrier(0, -22, 'x'); K.barrier(0, 22, 'x');
+  K.barrel(-3, -9, false); K.barrel(3, 9, false);
+  for (const [x, z, n] of [[-14, -4, 5], [14, 4, 5], [0, -12, 4], [0, 12, 4]]) K.debris(x, z, n);
+}
+function buildRuinas() {
+  buildBoundary();
+  lampPost(-12, 25.5, 0, -1); lampPost(12, 25.5, 0, -1, true); lampPost(-12, -25.5, 0, 1, true); lampPost(12, -25.5, 0, 1);
+  ruin(-12, -12, 14, 10, 4.5); ruin(13, -11, 10, 8, 4); ruin(-14, 10, 10, 8, 4); ruin(12, 12, 14, 10, 4.5); ruin(0, 0, 8, 8, 3.5);
+  house(-24, -1, 6, 5, 3, { door: '+x', windows: { '-x': 1 } });
+  house(24, 1, 6, 5, 3, { door: '-x', windows: { '+x': 1 } });
+  crate(-12, -12, 1.6, 1.2); crate(12, 12, 1.6, 1.2);
+  // Carcaça de tanque.
+  const olive = new THREE.MeshStandardMaterial({ color: 0x3f4d3b, roughness: 0.55, metalness: 0.6 });
+  solid(0, 0.7, -19, 5.5, 1.4, 3.2, olive, true); solid(-0.3, 1.75, -19, 2.4, 0.7, 2.2, olive, true); solid(2.2, 1.9, -19, 3, 0.22, 0.22, olive, true);
+  const rub = new THREE.MeshStandardMaterial({ color: 0x6b6560, roughness: 1 });
+  for (const [x, z, sx, sy, sz] of [[-3, -8, 1.6, 1.0, 1.2], [4, 6, 1.4, 0.9, 1.8], [-8, 3, 1.2, 1.2, 1.2], [9, -3, 1.8, 0.8, 1.2], [-20, 18, 1.6, 1.0, 1.4], [20, -18, 1.6, 1.0, 1.4], [2, -5.6, 1.2, 0.8, 1.0], [-3, 8, 1.4, 1.0, 1.0], [-24, -14, 2, 1, 1.4], [24, 14, 2, 1, 1.4]]) solid(x, sy / 2, z, sx, sy, sz, rub, true);
+  const K = propKit();
+  for (const [x, z, a, l] of [[-4, -11, 'x', 4], [4, 11, 'x', 4], [-22, 8, 'z', 4], [22, -8, 'z', 4]]) K.sandbags(x, z, a, l);
+  K.barrel(-18, 22, true); K.barrel(18, -22, true); K.barrel(0, 6.5, true);
+  K.wreck(-6, 19); K.wreck(9, -23);
+  for (const [x, z, n] of [[-12, -12, 8], [13, -11, 6], [-14, 10, 6], [12, 12, 8], [0, 0, 5]]) K.debris(x, z, n);
+}
+const MAPS = {
+  vila: { name: 'VILA EM GUERRA', build: buildArena, fog: 0x0b0818, density: 0.014, floor: 0xffffff },
+  industrial: { name: 'PÁTIO INDUSTRIAL', build: buildIndustrial, fog: 0x0a0e1c, density: 0.015, floor: 0x9aa4b4 },
+  ruinas: { name: 'CIDADE EM RUÍNAS', build: buildRuinas, fog: 0x15101a, density: 0.017, floor: 0x948b7e }
+};
+let currentMap = null, pendingMap = 'vila', floorMesh = null;
+const mapObjs = [];
+// Monta o mapa escolhido (remove o anterior): colisão, lâmpadas, fogo, navegação dos bots e atmosfera.
+function loadMap(key) {
+  if (currentMap === key) return;
+  const def = MAPS[key];
+  for (const o of mapObjs) scene.remove(o);
+  mapObjs.length = 0;
+  colliderMeshes.length = 0; colliderBoxes.length = 0; lamps.length = 0; fires.length = 0; BUILDINGS.length = 0;
+  const before = new Set(scene.children);
+  def.build();
+  for (const o of scene.children) if (!before.has(o)) mapObjs.push(o);
+  buildNav();
+  if (scene.fog.color) scene.fog.color.setHex(def.fog);
+  scene.fog.density = def.density;
+  floorMesh.material.color.setHex(def.floor);
+  currentMap = key;
+}
+function chooseMap() {
+  const v = $('#map').value;
+  profile.settings.map = v;
+  if (MAPS[v]) return v;
+  const keys = Object.keys(MAPS).filter(k => k !== currentMap);
+  return keys[Math.floor(Math.random() * keys.length)];
+}
+// Poeira flutuando no ar: dá profundidade à luz dos postes e lâmpadas.
+let dust = null;
+function addDust() {
+  const n = 260, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * 56; pos[i * 3 + 1] = 0.3 + Math.random() * 5; pos[i * 3 + 2] = (Math.random() - 0.5) * 58; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  dust = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xd8ccff, size: 0.06, transparent: true, opacity: 0.45, depthWrite: false, sizeAttenuation: true }));
+  dust.frustumCulled = false;
+  scene.add(dust);
+}
+function updateDust(dt) {
+  const attr = dust && dust.geometry.attributes && dust.geometry.attributes.position;
+  if (!attr) return;
+  const a = attr.array, t = performance.now() / 1000;
+  for (let i = 0; i < a.length; i += 3) {
+    a[i] += Math.sin(t * 0.3 + i) * 0.15 * dt; a[i + 1] += Math.cos(t * 0.2 + i * 0.7) * 0.08 * dt; a[i + 2] += 0.12 * dt;
+    if (a[i + 2] > 29) a[i + 2] = -29;
+  }
+  attr.needsUpdate = true;
+}
+
 function initWorld() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x05030c);
@@ -616,6 +803,7 @@ function initWorld() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = profile.settings.exposure;
   $('#game').prepend(renderer.domElement);
+  $('#game').classList.toggle('grade', high);
   clock = new THREE.Clock();
 
   buildTextures();
@@ -633,14 +821,14 @@ function initWorld() {
   scene.add(moon);
   addStars();
   addSky();
+  addDust();
 
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshStandardMaterial({ map: TEX.floor, roughness: 0.92, metalness: 0.05 }));
+  const floor = floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshStandardMaterial({ map: TEX.floor, roughness: 0.92, metalness: 0.05 }));
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
 
-  buildArena();
-  buildNav();
+  loadMap(pendingMap);
   buildRadarBase();
 
   gunHolder = new THREE.Group();
@@ -774,14 +962,14 @@ function bunker(cx, cz, side, faulty) {
   addLamp({ x: cx, y: H - 0.06, z: cz, type: 'spot', color: 0xffd9a8, intensity: 38, distance: 16, angle: 1.15, shadow: true, size: [1.2, 0.06, 0.25], faulty });
 }
 
-function lampPost(x, z, dirX, dirZ) {
+function lampPost(x, z, dirX, dirZ, faulty = false) {
   const pole = block(x, 2.6, z, 0.22, 5.2, 0.22, 0x5d6873);
   pole.castShadow = true;
   const arm = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(dirX) * 1.2 + 0.12, 0.1, Math.abs(dirZ) * 1.2 + 0.12), sharedMat.gunDark);
   arm.position.set(x + dirX * 0.6, 5.15, z + dirZ * 0.6);
   scene.add(arm);
   const lx = x + dirX * 1.15, lz = z + dirZ * 1.15;
-  addLamp({ x: lx, y: 5.05, z: lz, type: 'spot', color: 0xfff0d6, intensity: 85, distance: 26, angle: 0.95, shadow: true, size: [0.5, 0.08, 0.5], target: [lx + dirX * 2, 0, lz + dirZ * 2] });
+  addLamp({ x: lx, y: 5.05, z: lz, type: 'spot', color: 0xfff0d6, intensity: 85, distance: 26, angle: 0.95, shadow: true, size: [0.5, 0.08, 0.5], target: [lx + dirX * 2, 0, lz + dirZ * 2], faulty });
 }
 
 function buildArena() {
@@ -866,7 +1054,7 @@ function brickMaterial(size, H) {
   return new THREE.MeshStandardMaterial({ map: t, roughness: 0.92, metalness: 0 });
 }
 // Casa: quatro paredes com porta e janelas, telhado e piso de madeira. Dá para entrar.
-function house(cx, cz, w, d, H, { door, windows = {}, lamp = false }) {
+function house(cx, cz, w, d, H, { door, door2, windows = {}, lamp = false }) {
   const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
   BUILDINGS.push([x0, x1, z0, z1]);
   const wall = brickMaterial(w + d, H);
@@ -878,7 +1066,7 @@ function house(cx, cz, w, d, H, { door, windows = {}, lamp = false }) {
   };
   for (const [key, f] of Object.entries(faces)) {
     const L = f.to - f.from, openings = [];
-    if (key === door) { const c = (f.from + f.to) / 2; openings.push({ a: c - 0.7, b: c + 0.7, y0: 0, y1: 2.3 }); }
+    if (key === door || key === door2) { const c = (f.from + f.to) / 2; openings.push({ a: c - 0.7, b: c + 0.7, y0: 0, y1: 2.3 }); }
     const n = windows[key] || 0;
     for (let i = 0; i < n; i++) {
       const c = f.from + (L * (i + 1)) / (n + 1);
@@ -917,7 +1105,7 @@ function propCollider(m) {
   colliderMeshes.push(m);
   colliderBoxes.push(new THREE.Box3().setFromObject(m));
 }
-function buildProps() {
+function propKit() {
   const mat = (color, rough = 0.9, metal = 0) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
   const sand = mat(0x8a7a55, 1), sandDark = mat(0x76683f, 1), rust = mat(0x7a3f22, 0.7, 0.5), olive = mat(0x3f4d3b, 0.55, 0.6),
     concrete = mat(0x8d9096, 0.95), rubble = mat(0x6b6560, 1), tire = mat(0x111111, 0.9), car = mat(0x4a5640, 0.5, 0.55);
@@ -960,6 +1148,10 @@ function buildProps() {
     }
   };
 
+  return { sandbags, barrel, barrier, wreck, debris };
+}
+function buildProps() {
+  const { sandbags, barrel, barrier, wreck, debris } = propKit();
   for (const [x, z, a, l] of [[-6, -3, 'x', 5], [6, 3, 'x', 5], [0, -19, 'x', 4], [0, 19, 'x', 4], [-19, -20, 'x', 4], [19, 20, 'x', 4]]) sandbags(x, z, a, l);
   for (const [x, z] of [[-3, 3], [-3.8, 3.5], [3, -4]]) barrel(x, z, false);
   barrel(-16, 19.5, true); barrel(16, -19.5, true);
@@ -971,6 +1163,17 @@ function buildProps() {
 /* ---------------- Lâmpadas (quebráveis) ---------------- */
 const lamps = [];
 const lampGeoCache = {};
+let glowTex = null;
+function glowTexture() {
+  if (glowTex) return glowTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,0.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  glowTex = new THREE.CanvasTexture(c);
+  return glowTex;
+}
 function addLamp({ x, y, z, type, color, intensity, distance, angle = 0.9, shadow = false, size, target, offset = [0, -0.15, 0], faulty = false }) {
   const high = profile.settings.quality === 'alta';
   const key = size.join('x');
@@ -980,6 +1183,12 @@ function addLamp({ x, y, z, type, color, intensity, distance, angle = 0.9, shado
   bulb.position.set(x, y, z);
   scene.add(bulb);
   bulb.updateMatrixWorld(true);
+  // Halo de luz (additivo): dá aparência de lâmpada acesa e some quando ela quebra.
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const gs = Math.min(3.4, Math.max(size[0], size[2]) * 3.2 + 0.8);
+  glow.scale.set(gs, gs, 1);
+  glow.position.set(x, y - 0.12, z);
+  scene.add(glow);
 
   let light;
   if (type === 'spot') {
@@ -1000,7 +1209,7 @@ function addLamp({ x, y, z, type, color, intensity, distance, angle = 0.9, shado
     light.shadow.camera.near = 0.2;
   }
   scene.add(light);
-  const lamp = { id: lamps.length, light, bulb, bulbMat, base: intensity, alive: true, dieAt: 0, faulty, nextFlicker: 0, flickerOff: 0 };
+  const lamp = { id: lamps.length, light, bulb, bulbMat, glow, base: intensity, alive: true, dieAt: 0, faulty, nextFlicker: 0, flickerOff: 0 };
   bulb.userData = { lamp };
   lamps.push(lamp);
   return lamp;
@@ -1008,12 +1217,14 @@ function addLamp({ x, y, z, type, color, intensity, distance, angle = 0.9, shado
 function setLampLevel(lamp, k) {
   lamp.light.intensity = lamp.base * k;
   lamp.bulbMat.emissiveIntensity = 3.2 * k;
+  lamp.glow.material.opacity = 0.85 * k;
 }
 function breakLamp(lamp, point) {
   if (!lamp.alive) return false;
   lamp.alive = false;
   lamp.dieAt = M.t + 0.35;
   lamp.bulb.visible = false;
+  lamp.glow.visible = false;
   shatter(point || lamp.bulb.position, 24, 1);
   return true;
 }
@@ -1033,7 +1244,7 @@ function updateLamps() {
   }
 }
 function resetLamps() {
-  for (const lamp of lamps) { lamp.alive = true; lamp.bulb.visible = true; lamp.bulbMat.color.setHex(0x222222); setLampLevel(lamp, 1); }
+  for (const lamp of lamps) { lamp.alive = true; lamp.bulb.visible = true; lamp.glow.visible = true; lamp.bulbMat.color.setHex(0x222222); setLampLevel(lamp, 1); }
 }
 
 /* ---------------- Colisão (AABB por eixo) ---------------- */
@@ -1209,7 +1420,22 @@ function matFor(spec) {
   return m;
 }
 // Personagem articulado: uniforme, colete, mochila, botas, cabelo e capacete sorteados; emblema da equipe no peito e braço.
-function buildCharacter(team, look) {
+const tagCache = new Map();
+function nameTexture(name) {
+  if (tagCache.has(name)) return tagCache.get(name);
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const x = c.getContext('2d');
+  x.font = '700 30px Rajdhani, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.lineWidth = 6; x.strokeStyle = 'rgba(0,10,40,0.9)'; x.strokeText(name, 128, 24);
+  x.fillStyle = '#5db0ff'; x.fillText(name, 128, 24);
+  x.beginPath(); x.moveTo(116, 48); x.lineTo(140, 48); x.lineTo(128, 62); x.closePath(); x.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  tagCache.set(name, t);
+  return t;
+}
+function buildCharacter(team, look, name) {
   const g = new THREE.Group();
   g.rotation.order = 'YXZ';
   const mats = [], hitMeshes = [], legs = [], arms = [];
@@ -1283,7 +1509,15 @@ function buildCharacter(team, look) {
   add(CG.gunBody, sharedMat.botGun, 0.06, 1.34, 0.38);
   add(CG.gunMag, sharedMat.botGun, 0.06, 1.22, 0.34);
   add(CG.gunStock, sharedMat.botGun, 0.06, 1.34, 0.04);
-  return { g, mats, hitMeshes, legs, arms };
+  let tag = null;
+  if (team === 'blue' && name) {   // nome azul sobre os aliados (visível através de paredes)
+    tag = new THREE.Sprite(reg(new THREE.SpriteMaterial({ map: nameTexture(name), depthTest: false, transparent: true, fog: false })));
+    tag.scale.set(1.5, 0.375, 1);
+    tag.position.set(0, 2.4, 0);
+    tag.renderOrder = 20;
+    g.add(tag);
+  }
+  return { g, mats, hitMeshes, legs, arms, tag };
 }
 // Balanço de pernas + som de passos conforme a velocidade real.
 function animateRig(b, dt) {
@@ -1297,13 +1531,13 @@ function animateRig(b, dt) {
   if (sign !== u.stepSign) { u.stepSign = sign; if (k > 0.25) audio.step(b.position, 0.5 * k); }
 }
 function spawnBot(team, name, dummy = false) {
-  const r = buildCharacter(team, dummy ? DUMMY_LOOK : randomLook());
+  const r = buildCharacter(team, dummy ? DUMMY_LOOK : randomLook(), dummy ? null : name);
   const g = r.g;
   const pos = findSpawn(team, dummy);
   g.position.copy(pos);
   if (!dummy) g.rotation.y = team === 'blue' ? Math.PI : 0;
   g.userData = {
-    team, name, dummy, hp: 100, mats: r.mats, hitMeshes: r.hitMeshes, legs: r.legs, arms: r.arms,
+    team, name, dummy, hp: 100, tag: r.tag, mats: r.mats, hitMeshes: r.hitMeshes, legs: r.legs, arms: r.arms,
     nextFire: M.t + 1 + Math.random(), target: null, targetVisible: false, retarget: 0,
     strafe: Math.random() < 0.5 ? 1 : -1, strafeUntil: 0, detourUntil: 0, detourDir: new THREE.Vector3(), path: null, pathIdx: 0,
     flashUntil: 0, wasFlash: false, muzzleLocal: new THREE.Vector3(0.06, 1.36, 0.85),
@@ -1492,6 +1726,7 @@ function removeCorpse(c) {
 function killBot(bot, attacker, head) {
   const u = bot.userData;
   bots = bots.filter(b => b !== bot);
+  if (u.tag) u.tag.visible = false;
   corpses.push({ g: bot, t0: M.t, mats: u.mats });
   if (corpses.length > 8) removeCorpse(corpses.shift());
   M.pendingSpawns.push({ team: u.team, name: u.name, dummy: u.dummy, at: M.t + (u.dummy ? 2 : 3) });
@@ -1981,6 +2216,8 @@ function updateVitals() {
 function updateAmmoHud() {
   const w = curWeapon();
   $('#weaponname').textContent = `${w.name} · ${SLOT_NAMES[M.slot]}`;
+  const im = $('#weaponimg');
+  if (im.dataset.id !== String(w.id)) { im.dataset.id = w.id; im.src = weaponIcon(w); }
   const a = M.ammo[w.id];
   $('#ammo').textContent = w.type === 'Melee' ? '∞' : `${a.mag} / ${a.reserve}`;
   $('#reload').textContent = M.reloadingWeapon != null ? 'RECARREGANDO...' : (w.type !== 'Melee' && a.mag === 0 ? (a.reserve > 0 ? 'PRESSIONE R' : 'SEM MUNIÇÃO') : '');
@@ -2171,7 +2408,11 @@ function start() {
   M.diff = DIFFS[dk] || DIFFS.intermediario;
   profile.settings.difficulty = dk;
   saveProfile();
+  pendingMap = chooseMap();
+  document.body.classList.add('ingame');
+  if (TOUCH) { document.documentElement.requestFullscreen?.().catch(() => {}); screen.orientation?.lock?.('landscape').catch(() => {}); }
   if (!renderer) initWorld();
+  loadMap(pendingMap);
   clearBots();
   clearFx();
   resetLamps();
@@ -2193,7 +2434,7 @@ function start() {
     for (let i = 1; i <= 7; i++) spawnBot('red', `ALVO-${i}`, true);
   }
 
-  $('#matchlabel').textContent = mode === 'tdm' ? `TEAM DEATHMATCH · ${SCORE_LIMIT} PONTOS · ${M.diff.label}` : 'TREINAMENTO';
+  $('#matchlabel').textContent = mode === 'tdm' ? `TEAM DEATHMATCH · ${SCORE_LIMIT} PONTOS · ${M.diff.label} · ${MAPS[currentMap].name}` : `TREINAMENTO · ${MAPS[currentMap].name}`;
   equipViewModel();
   buildCardsHud();
   updateVitals(); updateAmmoHud(); updateScoreHud(); updateTimerHud(); updateCardsHud();
@@ -2204,6 +2445,7 @@ function start() {
 
 function stop() {
   M = null;
+  document.body.classList.remove('ingame');
   document.exitPointerLock?.();
   $('#game').classList.add('hidden');
   $('#pause').classList.add('hidden');
@@ -2255,6 +2497,10 @@ function pauseGame() {
   showPause('OPERAÇÃO PAUSADA', 'CONTINUAR');
 }
 function lockPointer() {
+  if (TOUCH) {   // sem captura de mouse no toque: entra direto na partida
+    if (M && M.state === 'paused') { M.state = 'playing'; $('#pause').classList.add('hidden'); clock.getDelta(); }
+    return;
+  }
   try {
     const p = renderer.domElement.requestPointerLock();
     if (p && p.catch) p.catch(() => pointerLockFailed());
@@ -2307,6 +2553,8 @@ function animate() {
   const running = M.state === 'playing';
   if (running) update(dt);
   updateFx(running ? dt : 0);
+  updateDust(dt);
+  if (TOUCH) $('#tAim').classList.toggle('on', !!M.ads);
   updateRadar(dt);
   updateScoreboard(dt);
   if (composer) composer.render(); else renderer.render(scene, camera);
@@ -2379,6 +2627,67 @@ function bindGameInput() {
   });
   document.addEventListener('keyup', e => { keys[e.code] = false; });
   window.addEventListener('blur', () => { if (M && M.state === 'playing') document.exitPointerLock?.(); pauseGame(); });
+  if (TOUCH) bindTouch();
+}
+// Controles de toque: manche virtual à esquerda, olhar arrastando à direita, botões de ação.
+function bindTouch() {
+  const cap = (e, id) => { try { e.setPointerCapture(id); } catch { /* ponteiro sintético */ } };
+  const act = f => { if (M && M.state === 'playing' && M.alive) f(); };
+  const hold = (id, down, up) => {
+    const b = $(id);
+    b.addEventListener('pointerdown', e => { e.preventDefault(); cap(b, e.pointerId); b.classList.add('on'); act(down); });
+    const end = () => { b.classList.remove('on'); up(); };
+    b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
+  };
+  hold('#tFire', () => { M.mouseDown = true; tryShoot(); }, () => { if (M) M.mouseDown = false; });
+  hold('#tJump', () => { keys.Space = true; }, () => { keys.Space = false; });
+  hold('#tTab', () => { keys.Tab = true; }, () => { keys.Tab = false; });
+  const tap = (id, f) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); act(f); });
+  tap('#tReload', startReload); tap('#tSlide', trySlide); tap('#tFlash', toggleFlashlight);
+  tap('#tSwap', () => switchSlot((M.slot + 1) % 3));
+  tap('#tAim', () => { if (M.ads) M.ads = false; else if (curWeapon().type !== 'Melee' && M.reloadingWeapon == null) M.ads = true; });
+  $('#tPause').addEventListener('pointerdown', e => { e.preventDefault(); pauseGame(); });
+  $('#cardsHud').addEventListener('pointerdown', e => {
+    const slot = e.target.closest('.cardslot');
+    if (slot) act(() => activateCard([...$('#cardsHud').children].indexOf(slot)));
+  });
+
+  const mv = $('#touchMove'), base = $('#joyBase'), knob = $('#joyKnob');
+  let jid = null, ox = 0, oy = 0;
+  const setKeys = (vx, vy) => {
+    keys.KeyW = vy < -0.35; keys.KeyS = vy > 0.35; keys.KeyA = vx < -0.35; keys.KeyD = vx > 0.35;
+    keys.ShiftLeft = Math.hypot(vx, vy) > 0.95 && vy < -0.35;   // empurrar até o fim = correr
+  };
+  mv.addEventListener('pointerdown', e => {
+    if (jid !== null) return;
+    e.preventDefault(); jid = e.pointerId; cap(mv, jid);
+    ox = e.clientX; oy = e.clientY;
+    base.style.display = 'block'; base.style.left = ox + 'px'; base.style.top = oy + 'px';
+    knob.style.transform = 'translate(-50%,-50%)';
+  });
+  mv.addEventListener('pointermove', e => {
+    if (e.pointerId !== jid) return;
+    let dx = (e.clientX - ox) / 55, dy = (e.clientY - oy) / 55;
+    const l = Math.hypot(dx, dy);
+    if (l > 1) { dx /= l; dy /= l; }
+    knob.style.transform = `translate(calc(-50% + ${dx * 55}px), calc(-50% + ${dy * 55}px))`;
+    setKeys(dx, dy);
+  });
+  const jend = e => { if (e.pointerId !== jid) return; jid = null; base.style.display = 'none'; setKeys(0, 0); };
+  mv.addEventListener('pointerup', jend); mv.addEventListener('pointercancel', jend);
+
+  const lk = $('#touchLook');
+  let lid = null, lx = 0, ly = 0;
+  lk.addEventListener('pointerdown', e => { if (lid !== null) return; e.preventDefault(); lid = e.pointerId; cap(lk, lid); lx = e.clientX; ly = e.clientY; });
+  lk.addEventListener('pointermove', e => {
+    if (e.pointerId !== lid || !M || M.state !== 'playing') return;
+    const sens = 0.0045 * profile.settings.sensitivity * (camera.fov / profile.settings.fov);
+    player.rotation.y -= (e.clientX - lx) * sens;
+    M.pitch = THREE.MathUtils.clamp(M.pitch - (e.clientY - ly) * sens, -1.45, 1.45);
+    lx = e.clientX; ly = e.clientY;
+  });
+  const lend = e => { if (e.pointerId === lid) lid = null; };
+  lk.addEventListener('pointerup', lend); lk.addEventListener('pointercancel', lend);
 }
 
 /* ---------------- Botões ---------------- */

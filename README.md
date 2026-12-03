@@ -1,4 +1,4 @@
-# LEXUS — Web Build 1.3.0
+# LEXUS — Web Build 1.5.0
 
 FPS futurista de navegador, feito com HTML, CSS, JavaScript e Three.js via CDN.
 
@@ -71,3 +71,16 @@ Observação: o modo online (P2P) ainda não está nesta versão.
 - Cada casa tem a própria lâmpada: atirar numa luz apaga só aquela área.
 - Ajustes (menu e pausa): sensibilidade, assistência de mira (desligada/leve/forte/aimbot), volume, FOV, brilho e qualidade.
 - Gráficos: céu com lua e brilho, noite mais legível, vinheta, cenário de guerra (sacos de areia, barris com fogo, barreiras, carcaças, entulho).
+
+## 1.4.0
+- 3 mapas com sorteio no menu: Vila em Guerra, Pátio Industrial e Cidade em Ruínas.
+- Nome azul sobre os aliados (aparece mesmo atrás de paredes).
+- Gráficos: halo de luz nas lâmpadas, poeira no ar, correção de cor (qualidade alta) e atmosfera própria em cada mapa.
+
+## 1.5.0
+- Ilustração de cada arma na loja (Arsenal) e no canto inferior direito durante a partida.
+
+## 1.6.0 — Suporte a celular (touch)
+- Joystick à esquerda: mover (empurre até a borda para correr). Arraste a direita da tela: olhar.
+- Botões: FOGO, MIRA (liga/desliga), PULAR, RECARR., DESLIZ., TROCAR, LANT., PLACAR, II (pausa). Toque nas cartas para ativá-las.
+- Primeira vez no celular: qualidade "baixa" e mira assistida leve. Gire o aparelho para horizontal.

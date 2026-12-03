@@ -130,10 +130,19 @@ body.touch #money,body.touch #flashHud{display:none}
 @media (orientation:portrait){body.touch.ingame #rotateHint{display:grid}}
 @media (max-height:560px){.screen{overflow:auto;padding:16px 5vw}.menu-panel{position:static;margin:14px 0 30px}.brandmark{font-size:36px}.brand h1{font-size:40px}.version{display:none}.panelbox{inset:64px 3vw 8px;padding:14px}.back{top:12px}}
 body.touch #hud{inset:6px 0 auto;transform:scale(.62);transform-origin:top center}
-body.touch .hudcenter small{display:none}
+body.touch #matchlabel{font-size:9px;letter-spacing:1px}
 body.touch #cardsHud{left:calc(50% - 70px);gap:5px}
 body.touch #cardsHud .cardslot{min-width:62px;padding:3px 6px}
 body.touch #cardsHud .cardname{font-size:10px;letter-spacing:0}
 body.touch .tbtn{font-size:9px;letter-spacing:0}
 body.touch #tFire{font-size:13px}
 body.touch #tPause{font-size:15px}
+
+/* 1.9.0: menu em duas colunas, relógio do jogo */
+.menu-panel{width:min(560px,90vw);top:max(150px,27vh);bottom:12px;overflow-y:auto;justify-content:flex-start;padding-right:6px;scrollbar-width:thin;scrollbar-color:#3b2b5c transparent}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.field select{width:100%;min-width:0}
+#clock{margin-left:12px;color:var(--cyan);font-weight:700;letter-spacing:2px}
+@media (max-width:600px){.pair{grid-template-columns:1fr}.menu-panel{top:34%}}
+@media (max-height:560px){.menu-panel{bottom:auto;overflow:visible;top:auto}.pair{grid-template-columns:1fr 1fr}}

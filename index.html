@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#0a0713">
   <link rel="icon" href="data:,">
-  <title>LEXUS | 1.6.0</title>
+  <title>LEXUS | 1.9.0</title>
   <link rel="stylesheet" href="style.css">
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
@@ -14,7 +14,7 @@
   <section id="menu" class="screen">
     <div class="brand">
       <div class="brandmark">L<span>X</span></div>
-      <div><small>PROJECT LEXUS</small><h1>LE<b>XUS</b></h1><p>COMBAT SIMULATION // BUILD 1.6.0</p></div>
+      <div><small>PROJECT LEXUS</small><h1>LE<b>XUS</b></h1><p>COMBAT SIMULATION // BUILD 1.9.0</p></div>
     </div>
     <div class="menu-panel">
       <div class="eyebrow">OPERADOR IDENTIFICADO</div>
@@ -24,21 +24,40 @@
         <option value="tdm">TEAM DEATHMATCH — 5 VS 5 COM BOTS</option>
         <option value="solo">TREINAMENTO — ALVOS</option>
       </select>
-      <label for="difficulty">DIFICULDADE DOS BOTS</label>
+      <div class="pair">
+        <div class="field"><label for="difficulty">DIFICULDADE DOS BOTS</label>
       <select id="difficulty">
         <option value="iniciante">INICIANTE — nem sabe correr</option>
         <option value="facil">FÁCIL — já corre</option>
         <option value="intermediario" selected>INTERMEDIÁRIO — tiro fatal</option>
         <option value="dificil">DIFÍCIL — usa as cartas</option>
         <option value="intenso">INTENSO — joga igual o FalleN</option>
-      </select>
-      <label for="map">MAPA</label>
+      </select></div>
+        <div class="field"><label for="map">MAPA</label>
       <select id="map">
         <option value="sorteio" selected>SORTEIO — mapa aleatório</option>
         <option value="vila">VILA EM GUERRA</option>
         <option value="industrial">PÁTIO INDUSTRIAL</option>
         <option value="ruinas">CIDADE EM RUÍNAS</option>
-      </select>
+      </select></div>
+      </div>
+      <div class="pair">
+        <div class="field"><label for="duration">DURAÇÃO DA PARTIDA</label>
+      <select id="duration">
+        <option value="3">3 MINUTOS</option>
+        <option value="5" selected>5 MINUTOS</option>
+        <option value="7">7 MINUTOS</option>
+        <option value="10">10 MINUTOS</option>
+      </select></div>
+        <div class="field"><label for="startTime">HORÁRIO INICIAL</label>
+      <select id="startTime">
+        <option value="sorteio" selected>SORTEIO — horário aleatório</option>
+        <option value="amanhecer">AMANHECER</option>
+        <option value="dia">DIA</option>
+        <option value="entardecer">ENTARDECER</option>
+        <option value="noite">NOITE</option>
+      </select></div>
+      </div>
       <button id="play" class="primary">INICIAR OPERAÇÃO <span>↗</span></button>
       <div class="menu-links">
         <button data-panel="arsenal">ARSENAL</button>
@@ -48,7 +67,7 @@
       </div>
       <div class="creditsline">LEXUS CREDITS <b id="credits">0</b></div>
     </div>
-    <div class="version">LEXUS / 1.6.0 / WEB BUILD · REQUER MOUSE E TECLADO</div>
+    <div class="version">LEXUS / 1.9.0 / WEB BUILD · REQUER MOUSE E TECLADO</div>
   </section>
 
   <section id="panel" class="screen hidden">
@@ -61,7 +80,7 @@
       <div class="hudcenter">
         <div id="matchlabel">TEAM DEATHMATCH</div>
         <strong id="score">0 — 0</strong>
-        <small id="timer">05:00</small>
+        <small id="timer">05:00</small><small id="clock"></small>
       </div>
     </div>
     <canvas id="radar" width="340" height="340" aria-label="Radar" style="position:absolute;left:18px;top:18px;width:170px;height:170px;max-width:170px;max-height:170px;border-radius:50%;pointer-events:none"></canvas>

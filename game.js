@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 
 /* ============================================================
-   LEXUS — Web Build 1.6.0
+   LEXUS — Web Build 1.9.0
    ============================================================ */
 
 /* ---------------- Constantes de jogo ---------------- */
-const MATCH_TIME = 300;        // segundos de partida TDM
-const SCORE_LIMIT = 40;        // eliminações para vencer o TDM
+const DURATIONS = [3, 5, 7, 10]; // minutos de partida (escolhidos no menu)
+const START_TIMES = { amanhecer: 5.2, dia: 10, entardecer: 16.6, noite: 21.5 }; // horário inicial do ciclo dia/noite
+const SCORE_LIMIT = 40;        // eliminações para vencer o TDM em 5 min (proporcional à duração)
 const RESPAWN_TIME = 5;        // segundos até reentrar
 const SPAWN_PROTECTION = 1.5;  // segundos de invulnerabilidade após reentrar
 const KILL_REWARD = 100;
@@ -115,7 +116,7 @@ const profile = {
   equipped: asArray(store.get('nexusEquipped', DEFAULT_CARDS)),
   loadout: asArray(store.get('nexusLoadout', DEFAULT_LOADOUT)),
   stats: Object.assign({ kills: 0, deaths: 0, headshots: 0, matches: 0, wins: 0 }, store.get('nexusStats', {})),
-  settings: Object.assign({ exposure: 1.1, quality: 'alta', sensitivity: 1, aim: 0, volume: 0.7, fov: 75 }, store.get('nexusSettings', {}))
+  settings: Object.assign({ exposure: 1.1, quality: 'alta', sensitivity: 1, aim: 0, volume: 0.7, fov: 75, duration: 5, startTime: 'sorteio' }, store.get('nexusSettings', {}))
 };
 function asArray(v) { return Array.isArray(v) ? v : []; }
 function sanitizeProfile() {
@@ -242,7 +243,7 @@ function buildSettings(compact) {
   row('ASSISTÊNCIA DE MIRA', aim, 'Vale contra os bots (modo solo). Em partidas online futuras será desligada.');
   row('VOLUME', range(0, 1, 0.05, 'volume', () => { if (audio.master) audio.master.gain.value = st.volume; }));
   row('CAMPO DE VISÃO (FOV)', range(60, 110, 1, 'fov'));
-  row('BRILHO', range(0.5, 2.5, 0.05, 'exposure', () => { if (renderer) renderer.toneMappingExposure = st.exposure; }), compact ? '' : 'O mapa é noturno de propósito. Aumente se estiver escuro demais no seu monitor.');
+  row('BRILHO', range(0.5, 2.5, 0.05, 'exposure', () => { if (renderer) renderer.toneMappingExposure = st.exposure; }), compact ? '' : 'A noite é escura de propósito. Aumente se estiver escuro demais no seu monitor.');
   if (!compact) {
     const q = el('select');
     for (const [v, t] of [['alta', 'ALTA — sombras de todas as lâmpadas + brilho (bloom)'], ['baixa', 'BAIXA — só sombra da lua, sem bloom (PCs fracos)']]) {
@@ -450,6 +451,8 @@ const TOUCH = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)
 document.body.classList.toggle('touch', TOUCH);
 if (TOUCH && !profile.settings.touchInit) { profile.settings.touchInit = true; profile.settings.quality = 'baixa'; profile.settings.aim = 1; saveProfile(); }
 if (DIFFS[profile.settings.difficulty]) $('#difficulty').value = profile.settings.difficulty;
+if (DURATIONS.includes(Number(profile.settings.duration))) $('#duration').value = String(profile.settings.duration);
+if (profile.settings.startTime === 'sorteio' || START_TIMES[profile.settings.startTime] !== undefined) $('#startTime').value = profile.settings.startTime;
 if (profile.settings.map === 'sorteio' || ['vila', 'industrial', 'ruinas'].includes(profile.settings.map)) $('#map').value = profile.settings.map;
 // Construções (retângulos x0,x1,z0,z1): usadas para saber se um som acontece em local fechado (eco).
 const BUILDINGS = [];
@@ -748,8 +751,8 @@ function loadMap(key) {
   def.build();
   for (const o of scene.children) if (!before.has(o)) mapObjs.push(o);
   buildNav();
-  if (scene.fog.color) scene.fog.color.setHex(def.fog);
-  scene.fog.density = def.density;
+  ENVC.mapFog.setHex(def.fog);
+  ENV.density = def.density;
   floorMesh.material.color.setHex(def.floor);
   currentMap = key;
 }
@@ -807,23 +810,28 @@ function initWorld() {
   clock = new THREE.Clock();
 
   buildTextures();
+  // Filtragem anisotrópica: texturas do chão e das paredes ficam nítidas em ângulo rasante.
+  try {
+    const an = renderer.capabilities && renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1;
+    for (const k in TEX) if (TEX[k] && TEX[k].isTexture) TEX[k].anisotropy = Math.min(an, high ? 8 : 2);
+  } catch { /* sem suporte */ }
 
-  // Noite: luz ambiente mínima. Ambientes fechados ficam escuros de verdade;
-  // o que ilumina são a lua (com sombra) e as lâmpadas.
-  scene.add(new THREE.HemisphereLight(0x3a3f6e, 0x0a0710, 0.6));
-  const moon = new THREE.DirectionalLight(0xb9b4ff, 0.85);
-  moon.position.set(-18, 30, 12);
-  moon.castShadow = true;
-  Object.assign(moon.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 90 });
-  moon.shadow.mapSize.set(high ? 2048 : 1024, high ? 2048 : 1024);
-  moon.shadow.bias = -0.0005;
-  moon.shadow.normalBias = 0.03;
-  scene.add(moon);
-  addStars();
+  // Luz do dia e da noite: hemisfério + uma luz direcional que é o sol de dia e a lua à noite (com sombra).
+  // O ciclo (updateEnvironment) move a luz, troca cores, céu, névoa e acende/apaga as lâmpadas.
+  hemi = new THREE.HemisphereLight(0x3a3f6e, 0x0a0710, 0.6);
+  scene.add(hemi);
+  skyLight = new THREE.DirectionalLight(0xb9b4ff, 0.85);
+  skyLight.position.set(-18, 30, 12);
+  skyLight.castShadow = true;
+  Object.assign(skyLight.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 90 });
+  skyLight.shadow.mapSize.set(high ? 2048 : 1024, high ? 2048 : 1024);
+  skyLight.shadow.bias = -0.0005;
+  skyLight.shadow.normalBias = 0.03;
+  scene.add(skyLight);
   addSky();
   addDust();
 
-  const floor = floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshStandardMaterial({ map: TEX.floor, roughness: 0.92, metalness: 0.05 }));
+  const floor = floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshStandardMaterial({ map: TEX.floor, bumpMap: TEX.floor, bumpScale: 0.5, roughness: 0.92, metalness: 0.05 }));
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
@@ -851,61 +859,238 @@ function initWorld() {
   }
 
   bindGameInput();
-  if (high) setupBloom();
+  if (high) { setupBloom(); setupEnvMap(); }
   animate();
 }
 
-// Céu em degradê com lua e brilho, acompanhando a direção da luz da lua.
+/* ============================================================
+   CICLO DIA/NOITE, CÉU E PÓS-PROCESSAMENTO
+   ============================================================ */
+let hemi, skyLight, skyMat, gradePass, bloomPass, envMapOn = false;
+const sstep = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const ENV = {
+  dayK: 0, twiK: 0, lampK: -1, envI: -1, envAt: 0, density: 0.015, cloudCover: 0.45,
+  sunDir: new THREE.Vector3(), moonDir: new THREE.Vector3(), tmp: new THREE.Vector3()
+};
+const ENVC = {
+  nZen: new THREE.Color(0x03030a), nHor: new THREE.Color(0x2b1b52), dZen: new THREE.Color(0x2f6bd0), dHor: new THREE.Color(0xa9c9ee),
+  twHor: new THREE.Color(0xff8a55), twZen: new THREE.Color(0x4a3a7a),
+  hemN: new THREE.Color(0x3a3f6e), hemD: new THREE.Color(0x9ec4ff), grdN: new THREE.Color(0x0a0710), grdD: new THREE.Color(0x5a5446),
+  sunLow: new THREE.Color(0xff8c4a), sunHigh: new THREE.Color(0xfff2dc), moon: new THREE.Color(0xb9b4ff),
+  cN: new THREE.Color(0x0d0f1c), cD: new THREE.Color(0xdfe6f2), cT: new THREE.Color(0xff9d80),
+  mapFog: new THREE.Color(0x0b0818), zen: new THREE.Color(0x03030a), hor: new THREE.Color(0x2b1b52), fog: new THREE.Color(0x0b0818), cloud: new THREE.Color(0x0d0f1c)
+};
+
+const SKY_VERT = `
+varying vec3 vDir;
+void main() {
+  vDir = position;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const SKY_FRAG = `
+uniform vec3 uSun; uniform vec3 uMoon; uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uCloudCol;
+uniform float uNight; uniform float uTwiK; uniform float uTime; uniform float uCloud;
+varying vec3 vDir;
+float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) {
+  float a = 0.5, s = 0.0;
+  for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + 11.7; a *= 0.5; }
+  return s;
+}
+void main() {
+  vec3 d = normalize(vDir);
+  float h = d.y;
+  float up = clamp(h, 0.0, 1.0);
+  vec3 col = mix(uHor, uZen, pow(up, 0.5));
+  col = mix(col, uHor * 0.55, 1.0 - smoothstep(-0.3, 0.02, h));
+  float sd = dot(d, uSun);
+  float md = dot(d, uMoon);
+  float sunUp = smoothstep(-0.08, 0.03, uSun.y);
+  // brilho alaranjado do nascer/pôr do sol
+  col += vec3(1.0, 0.45, 0.18) * uTwiK * (pow(max(sd, 0.0), 5.0) * 0.4 + pow(max(sd, 0.0), 1.5) * 0.08) * (1.0 - up * 0.6);
+  // sol: disco forte (o bloom faz o brilho) + halo
+  float disc = smoothstep(0.99935, 0.99965, sd);
+  col += vec3(1.0, 0.9, 0.7) * (disc * 9.0 + pow(max(sd, 0.0), 64.0) * 0.6 + pow(max(sd, 0.0), 8.0) * 0.12) * sunUp;
+  // lua
+  float mdisc = smoothstep(0.9990, 0.9994, md);
+  float crater = 0.8 + 0.2 * vnoise(d.xz * 90.0 + d.y * 70.0);
+  col += vec3(0.82, 0.86, 1.0) * (mdisc * 1.5 * crater + pow(max(md, 0.0), 120.0) * 0.35) * uNight * smoothstep(-0.05, 0.05, uMoon.y);
+  // estrelas
+  if (uNight > 0.02 && h > 0.0) {
+    vec2 uv = vec2(atan(d.z, d.x), asin(clamp(h, 0.0, 1.0))) * 50.0;
+    vec2 cell = floor(uv);
+    float rnd = hash21(cell);
+    vec2 off = vec2(hash21(cell + 3.1), hash21(cell + 7.7)) * 0.6 + 0.2;
+    float dist = length(fract(uv) - off);
+    float star = smoothstep(0.08, 0.0, dist) * step(0.93, rnd);
+    float tw = 0.65 + 0.35 * sin(uTime * (1.5 + rnd * 4.0) + rnd * 60.0);
+    col += vec3(0.8, 0.88, 1.0) * star * tw * (0.4 + (rnd - 0.93) * 9.0) * uNight * smoothstep(0.0, 0.15, h);
+  }
+  // nuvens (só em qualidade alta)
+  if (uCloud > 0.01 && h > 0.0) {
+    vec2 cp = d.xz / (h + 0.22) * 1.6 + vec2(uTime * 0.012, uTime * 0.005);
+    float n = fbm(cp);
+    float t = 0.75 - 0.5 * uCloud;
+    float c = smoothstep(t, t + 0.22, n) * smoothstep(0.0, 0.2, h);
+    float n2 = fbm(cp + uSun.xz * 0.12);
+    float lit = clamp(0.55 + (n - n2) * 3.0, 0.0, 1.0);
+    vec3 cc = uCloudCol * (0.5 + 0.5 * lit);
+    cc += vec3(1.0, 0.8, 0.6) * pow(max(sd, 0.0), 6.0) * 0.35 * sunUp;
+    cc += vec3(0.5, 0.55, 0.8) * pow(max(md, 0.0), 10.0) * 0.5 * uNight;
+    col = mix(col, cc, c * 0.9);
+  }
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+const GRADE_VERT = `
+varying vec2 vUv;
+void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const GRADE_FRAG = `
+uniform sampler2D tDiffuse;
+uniform float uTime; uniform float uVig; uniform float uGrain; uniform float uAberr; uniform float uSat;
+uniform vec3 uTint;
+varying vec2 vUv;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main() {
+  vec2 c = vUv - 0.5;
+  float r2 = dot(c, c);
+  vec2 o = c * r2 * uAberr;
+  vec4 t = texture2D(tDiffuse, vUv);
+  vec3 col = vec3(texture2D(tDiffuse, vUv + o).r, t.g, texture2D(tDiffuse, vUv - o).b);
+  float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  col = mix(vec3(l), col, uSat) * uTint;
+  col *= 1.0 - uVig * smoothstep(0.1, 0.5, r2);
+  float gr = hash(vUv * vec2(1920.0, 1080.0) + fract(uTime) * 61.0) - 0.5;
+  col += gr * uGrain * (0.25 + 1.5 * sqrt(max(l, 0.0)));
+  gl_FragColor = vec4(max(col, vec3(0.0)), t.a);
+}`;
+
+// Céu procedural: gradiente, sol, lua, estrelas e nuvens (tudo no shader, acompanha a hora do jogo).
 function addSky() {
-  const W = 1024, H = 512, cv = document.createElement('canvas');
-  cv.width = W; cv.height = H;
-  const ctx = cv.getContext('2d');
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#03030a'); g.addColorStop(0.42, '#0d0a26'); g.addColorStop(0.5, '#33205c'); g.addColorStop(0.56, '#150e2c'); g.addColorStop(1, '#0a0716');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  const d = new THREE.Vector3(-18, 30, 12).normalize();
-  let phi = Math.atan2(d.z, -d.x); if (phi < 0) phi += Math.PI * 2;
-  const mx = (phi / (Math.PI * 2)) * W, my = (Math.acos(d.y) / Math.PI) * H;
-  const glow = ctx.createRadialGradient(mx, my, 2, mx, my, 70);
-  glow.addColorStop(0, 'rgba(220,210,255,0.9)'); glow.addColorStop(0.2, 'rgba(160,140,255,0.35)'); glow.addColorStop(1, 'rgba(120,90,255,0)');
-  ctx.fillStyle = glow; ctx.fillRect(mx - 80, my - 80, 160, 160);
-  ctx.fillStyle = '#f6f2ff'; ctx.beginPath(); ctx.arc(mx, my, 12, 0, Math.PI * 2); ctx.fill();
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(200, 32, 16), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false }));
+  skyMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uSun: { value: ENV.sunDir }, uMoon: { value: ENV.moonDir }, uZen: { value: ENVC.zen }, uHor: { value: ENVC.hor }, uCloudCol: { value: ENVC.cloud },
+      uNight: { value: 1 }, uTwiK: { value: 0 }, uTime: { value: 0 }, uCloud: { value: 0 }
+    },
+    vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false
+  });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(200, 48, 24), skyMat);
   sky.renderOrder = -1;
+  sky.frustumCulled = false;
   scene.add(sky);
 }
 
-function addStars() {
-  const n = 900, pos = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) {
-    const u = Math.random() * Math.PI * 2, v = Math.random() * 0.45 + 0.08;
-    const r = 180;
-    pos[i * 3] = Math.cos(u) * Math.cos(v) * r;
-    pos[i * 3 + 1] = Math.sin(v) * r;
-    pos[i * 3 + 2] = Math.sin(u) * Math.cos(v) * r;
+// Calcula tudo que depende da hora (M.tod, 0–24): posição do sol/lua, cores, névoa, lâmpadas e reflexos.
+function updateEnvironment(force) {
+  if (!skyMat) return;
+  const tod = M ? M.tod : 22;
+  const a = ((tod - 6) / 24) * Math.PI * 2;
+  const sd = ENV.sunDir.set(-Math.cos(a), 0.95 * Math.sin(a), 0.38).normalize();
+  const md = ENV.moonDir.copy(sd).multiplyScalar(-1);
+  const h = sd.y;
+  const dayK = sstep(h, -0.1, 0.28);
+  const twiK = Math.pow(Math.max(0, 1 - Math.abs(h - 0.02) / 0.34), 1.5);
+  ENV.dayK = dayK; ENV.twiK = twiK;
+
+  // Luz direcional: sol quando está acima do horizonte, senão a lua.
+  const sunOn = h > -0.06;
+  ENV.tmp.copy(sunOn ? sd : md);
+  if (ENV.tmp.y < 0.3) { ENV.tmp.y = 0.3; ENV.tmp.normalize(); }
+  skyLight.position.copy(ENV.tmp).multiplyScalar(50);
+  if (sunOn) { skyLight.color.lerpColors(ENVC.sunLow, ENVC.sunHigh, sstep(h, 0.02, 0.5)); skyLight.intensity = 3.4 * sstep(h, -0.06, 0.22); }
+  else { skyLight.color.copy(ENVC.moon); skyLight.intensity = 0.85 * sstep(-h, 0.06, 0.3); }
+  hemi.color.lerpColors(ENVC.hemN, ENVC.hemD, dayK).lerp(ENVC.twHor, twiK * 0.22);
+  hemi.groundColor.lerpColors(ENVC.grdN, ENVC.grdD, dayK);
+  hemi.intensity = 0.6 + 0.75 * dayK + 0.25 * twiK;
+
+  // Céu, nuvens e névoa.
+  ENVC.zen.lerpColors(ENVC.nZen, ENVC.dZen, dayK).lerp(ENVC.twZen, twiK * 0.35);
+  ENVC.hor.lerpColors(ENVC.nHor, ENVC.dHor, dayK).lerp(ENVC.twHor, twiK * 0.45);
+  ENVC.cloud.lerpColors(ENVC.cN, ENVC.cD, dayK).lerp(ENVC.cT, twiK * 0.55);
+  const u = skyMat.uniforms;
+  u.uNight.value = 1 - dayK; u.uTwiK.value = twiK; u.uTime.value = M ? M.t : 0;
+  u.uCloud.value = profile.settings.quality === 'alta' ? ENV.cloudCover : 0;
+  ENVC.fog.lerpColors(ENVC.mapFog, ENVC.hor, dayK * 0.85);
+  scene.fog.color.copy(ENVC.fog);
+  scene.fog.density = ENV.density * (1 - 0.45 * dayK);
+  if (scene.background && scene.background.copy) scene.background.copy(ENVC.hor);
+  if (dust) dust.material.opacity = 0.16 + 0.29 * (1 - dayK);
+
+  // Lâmpadas: acendem ao entardecer, apagam de dia (as de dentro de construções ficam meio acesas).
+  const lampK = 1 - sstep(h, 0.0, 0.3);
+  if (force || Math.abs(lampK - ENV.lampK) > 0.004) {
+    ENV.lampK = lampK;
+    for (const lamp of lamps) {
+      lamp.env = lamp.indoor ? Math.max(lampK, 0.35) : lampK;
+      if (lamp.alive && (!lamp.faulty || force)) setLampLevel(lamp, 1);
+    }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xcfe0ff, size: 0.6, sizeAttenuation: true, fog: false })));
+
+  // Reflexos: a intensidade do mapa de ambiente acompanha o dia (r160 aplica por material).
+  const now = performance.now();
+  if (envMapOn && (force || now - ENV.envAt > 500)) {
+    ENV.envAt = now;
+    const ei = 0.05 + 0.7 * dayK;
+    scene.traverse(o => { const m = o.material; if (m && m.isMeshStandardMaterial && m.envMapIntensity !== ei) m.envMapIntensity = ei; });
+  }
+}
+function updatePost(dt) {
+  if (!gradePass) return;
+  const k = ENV.dayK, w = ENV.twiK;
+  gradePass.uniforms.uTime.value += dt;
+  gradePass.uniforms.uTint.value.set(0.94 + 0.1 * k + 0.08 * w, 0.98 + 0.01 * k - 0.01 * w, 1.07 - 0.13 * k - 0.14 * w);
+  if (bloomPass) bloomPass.strength = 0.55 - 0.2 * k;
 }
 
 async function setupBloom() {
   try {
-    const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = await Promise.all([
+    const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { ShaderPass }, { OutputPass }] = await Promise.all([
       import('three/addons/postprocessing/EffectComposer.js'),
       import('three/addons/postprocessing/RenderPass.js'),
       import('three/addons/postprocessing/UnrealBloomPass.js'),
+      import('three/addons/postprocessing/ShaderPass.js'),
       import('three/addons/postprocessing/OutputPass.js')
     ]);
-    const c = new EffectComposer(renderer);
+    const pr = renderer.getPixelRatio ? renderer.getPixelRatio() : 1;
+    // Alvo com MSAA 4x: sem isso o composer perde o antisserrilhado do renderer.
+    let rt;
+    try { rt = new THREE.WebGLRenderTarget(innerWidth * pr, innerHeight * pr, { type: THREE.HalfFloatType, samples: 4 }); } catch { rt = undefined; }
+    const c = new EffectComposer(renderer, rt);
+    if (c.setPixelRatio) c.setPixelRatio(pr);
+    c.setSize(innerWidth, innerHeight);
     c.addPass(new RenderPass(scene, camera));
-    c.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.45, 0.82));
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.45, 0.82);
+    c.addPass(bloomPass);
+    gradePass = new ShaderPass({
+      uniforms: {
+        tDiffuse: { value: null }, uTime: { value: 0 }, uVig: { value: 0.3 }, uGrain: { value: 0.016 }, uAberr: { value: 0.006 }, uSat: { value: 1.08 },
+        uTint: { value: new THREE.Vector3(1, 1, 1) }
+      },
+      vertexShader: GRADE_VERT, fragmentShader: GRADE_FRAG
+    });
+    c.addPass(gradePass);
     c.addPass(new OutputPass());
     composer = c;
   } catch (e) {
-    console.warn('Bloom indisponível, seguindo sem pós-processamento.', e);
+    console.warn('Pós-processamento indisponível, seguindo sem ele.', e);
+  }
+}
+// Mapa de ambiente (sala de estúdio) só para dar reflexo aos metais e vidros; a intensidade segue o dia.
+async function setupEnvMap() {
+  try {
+    const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
+    const pm = new THREE.PMREMGenerator(renderer);
+    scene.environment = pm.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+    pm.dispose();
+    envMapOn = true; ENV.envI = -1;
+    if (M) updateEnvironment(true);
+  } catch (e) {
+    console.warn('Reflexos indisponíveis.', e);
   }
 }
 
@@ -913,7 +1098,7 @@ function wallMaterial(sx, sy, sz, tint) {
   const t = TEX.panel.clone();
   t.needsUpdate = true;
   t.repeat.set(Math.max(1, Math.round(Math.max(sx, sz) / 3)), Math.max(1, Math.round(sy / 3)));
-  return new THREE.MeshStandardMaterial({ map: t, color: tint, metalness: 0.45, roughness: 0.62 });
+  return new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 0.6, color: tint, metalness: 0.45, roughness: 0.62 });
 }
 
 function block(x, y, z, sx, sy, sz, tint = 0xb8c4d0) {
@@ -1051,7 +1236,7 @@ function brickMaterial(size, H) {
   const t = TEX.brick.clone();
   t.repeat.set(Math.max(1, Math.round(size / 2.4)), Math.max(1, Math.round(H / 1.2)));
   t.needsUpdate = true;
-  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.92, metalness: 0 });
+  return new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 0.6, roughness: 0.92, metalness: 0 });
 }
 // Casa: quatro paredes com porta e janelas, telhado e piso de madeira. Dá para entrar.
 function house(cx, cz, w, d, H, { door, door2, windows = {}, lamp = false }) {
@@ -1209,15 +1394,19 @@ function addLamp({ x, y, z, type, color, intensity, distance, angle = 0.9, shado
     light.shadow.camera.near = 0.2;
   }
   scene.add(light);
-  const lamp = { id: lamps.length, light, bulb, bulbMat, glow, base: intensity, alive: true, dieAt: 0, faulty, nextFlicker: 0, flickerOff: 0 };
+  const lamp = { id: lamps.length, light, bulb, bulbMat, glow, base: intensity, indoor: insideBuilding(x, z), env: 1, shadowOn: !!(shadow && high), alive: true, dieAt: 0, faulty, nextFlicker: 0, flickerOff: 0 };
   bulb.userData = { lamp };
   lamps.push(lamp);
   return lamp;
 }
+// k = estado da lâmpada (quebrada/piscando); lamp.env = quanto o ciclo dia/noite a mantém acesa.
 function setLampLevel(lamp, k) {
-  lamp.light.intensity = lamp.base * k;
-  lamp.bulbMat.emissiveIntensity = 3.2 * k;
-  lamp.glow.material.opacity = 0.85 * k;
+  const e = k * lamp.env;
+  lamp.light.intensity = lamp.base * e;
+  lamp.bulbMat.emissiveIntensity = 3.2 * e;
+  lamp.glow.material.opacity = 0.85 * e;
+  lamp.glow.visible = lamp.alive && e > 0.02;
+  if (lamp.shadowOn) lamp.light.shadow.autoUpdate = e > 0.02;   // lâmpada apagada não redesenha sombra
 }
 function breakLamp(lamp, point) {
   if (!lamp.alive) return false;
@@ -2257,10 +2446,17 @@ function updateCardsHud() {
     }
   }
 }
+let lastClock = '', lastTimer = '';
 function updateTimerHud() {
-  if (M.mode !== 'tdm') { $('#timer').textContent = 'LIVRE'; return; }
-  const s = Math.max(0, Math.ceil(M.timeLeft));
-  $('#timer').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  const hh = Math.floor(M.tod), mm = Math.floor((M.tod - hh) * 60);
+  const clock = `${ENV.dayK < 0.5 ? '☾' : '☀'} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  if (clock !== lastClock) { lastClock = clock; $('#clock').textContent = clock; }
+  let txt = 'LIVRE';
+  if (M.mode === 'tdm') {
+    const s = Math.max(0, Math.ceil(M.timeLeft));
+    txt = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  }
+  if (txt !== lastTimer) { lastTimer = txt; $('#timer').textContent = txt; }
 }
 let hitTimer = null;
 function showHitmarker(kill, head) {
@@ -2369,8 +2565,10 @@ function updateRadar(dt) {
    FLUXO DA PARTIDA
    ============================================================ */
 function newMatch(mode) {
+  const d = Number($('#duration').value), dur = DURATIONS.includes(d) ? d : 5;
+  const st = $('#startTime').value, tod0 = START_TIMES[st] !== undefined ? START_TIMES[st] : Math.random() * 24;
   return {
-    mode, state: 'paused', t: 0, timeLeft: MATCH_TIME,
+    mode, state: 'paused', t: 0, timeLeft: dur * 60, dur, scoreLimit: Math.round(SCORE_LIMIT * dur / 5), tod0, tod: tod0,
     blue: 0, red: 0, kills: 0, deaths: 0, headshots: 0, earned: 0,
     hp: MAX_HP, shield: MAX_SHIELD, alive: true, respawnAt: 0, protectUntil: 0, lastDamage: -99,
     vy: 0, onGround: true, speedNow: 0, bob: 0, pitch: 0, recoilPitch: 0, recoil: 0, swing: 0,
@@ -2407,6 +2605,9 @@ function start() {
   const dk = $('#difficulty').value;
   M.diff = DIFFS[dk] || DIFFS.intermediario;
   profile.settings.difficulty = dk;
+  profile.settings.duration = M.dur;
+  profile.settings.startTime = $('#startTime').value;
+  ENV.cloudCover = 0.3 + Math.random() * 0.4;
   saveProfile();
   pendingMap = chooseMap();
   document.body.classList.add('ingame');
@@ -2415,6 +2616,7 @@ function start() {
   loadMap(pendingMap);
   clearBots();
   clearFx();
+  updateEnvironment(true);
   resetLamps();
   rosterInit();
   audio.init();
@@ -2434,7 +2636,7 @@ function start() {
     for (let i = 1; i <= 7; i++) spawnBot('red', `ALVO-${i}`, true);
   }
 
-  $('#matchlabel').textContent = mode === 'tdm' ? `TEAM DEATHMATCH · ${SCORE_LIMIT} PONTOS · ${M.diff.label} · ${MAPS[currentMap].name}` : `TREINAMENTO · ${MAPS[currentMap].name}`;
+  $('#matchlabel').textContent = mode === 'tdm' ? `TEAM DEATHMATCH · ${M.scoreLimit} PONTOS · ${M.dur} MIN · ${M.diff.label} · ${MAPS[currentMap].name}` : `TREINAMENTO · ${MAPS[currentMap].name}`;
   equipViewModel();
   buildCardsHud();
   updateVitals(); updateAmmoHud(); updateScoreHud(); updateTimerHud(); updateCardsHud();
@@ -2459,7 +2661,7 @@ function stop() {
 }
 
 function checkScoreLimit() {
-  if (M.mode === 'tdm' && M.state !== 'ended' && (M.blue >= SCORE_LIMIT || M.red >= SCORE_LIMIT)) finish();
+  if (M.mode === 'tdm' && M.state !== 'ended' && (M.blue >= M.scoreLimit || M.red >= M.scoreLimit)) finish();
 }
 
 function finish() {
@@ -2513,6 +2715,7 @@ function pointerLockFailed() {
 /* ---------------- Loop principal ---------------- */
 function update(dt) {
   M.t += dt;
+  M.tod = (M.tod0 + 24 * M.t / (M.dur * 60)) % 24;   // a partida inteira percorre as 24 h do dia
   updatePlayer(dt);
   applyAimAssist(dt);
   if (M.mouseDown && curWeapon().auto) tryShoot();
@@ -2554,6 +2757,8 @@ function animate() {
   if (running) update(dt);
   updateFx(running ? dt : 0);
   updateDust(dt);
+  updateEnvironment();
+  updatePost(dt);
   if (TOUCH) $('#tAim').classList.toggle('on', !!M.ads);
   updateRadar(dt);
   updateScoreboard(dt);

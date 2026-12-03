@@ -84,3 +84,10 @@ Observação: o modo online (P2P) ainda não está nesta versão.
 - Joystick à esquerda: mover (empurre até a borda para correr). Arraste a direita da tela: olhar.
 - Botões: FOGO, MIRA (liga/desliga), PULAR, RECARR., DESLIZ., TROCAR, LANT., PLACAR, II (pausa). Toque nas cartas para ativá-las.
 - Primeira vez no celular: qualidade "baixa" e mira assistida leve. Gire o aparelho para horizontal.
+
+## 1.9.0 — Ciclo dia/noite, duração da partida e gráficos
+- **Duração da partida:** 3, 5, 7 ou 10 minutos (menu). A pontuação para vencer é proporcional: 24 / 40 / 56 / 80 eliminações.
+- **Horário inicial:** sorteio, amanhecer, dia, entardecer ou noite. A partida inteira percorre as 24 h do dia: o sol nasce e se põe, a lua e as estrelas aparecem, a névoa e as cores mudam. O relógio do jogo fica no topo, ao lado do cronômetro.
+- **Lâmpadas:** acendem ao entardecer e apagam de dia (as de dentro de construções ficam meio acesas). Lâmpada quebrada continua quebrada.
+- **Gráficos (qualidade ALTA):** céu procedural com sol, lua, estrelas e nuvens; reflexos nos metais e vidros; antisserrilhado MSAA 4x também com bloom; vinheta, grão de filme e correção de cor que muda com a hora; relevo nas paredes e no chão; filtragem anisotrópica. Qualidade BAIXA mantém só o céu simples e as luzes.
+- Nos ajustes, o BRILHO continua valendo para a noite.
